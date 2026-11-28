@@ -160,8 +160,12 @@ def validate_url(url: Any) -> str:
     p = urlparse(u)
     if p.scheme not in ("http", "https") or not p.hostname:
         raise ValueError("only http/https URLs are allowed")
-    if p.username or p.password:
+    if p.username or p.password or "@" in (p.netloc or ""):
         raise ValueError("credentials in URLs are not allowed")
+    # Browsers apply WHATWG parsing (\\ becomes /, %-decoding, IDN); urlparse does not. Refuse anything
+    # where the two could disagree about the host, so the allowlist can't be fooled.
+    if "\\" in u or "%" in (p.netloc or "") or not (p.netloc or "").isascii():
+        raise ValueError("ambiguous URL host")
     return u
 
 

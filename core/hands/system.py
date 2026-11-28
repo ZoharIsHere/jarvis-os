@@ -96,7 +96,7 @@ async def system_status(**args: Any) -> dict:
 
 @tool(name="clipboard_set", tier=Tier.CONFIRM, description="Replace the clipboard text.",
       schema={"type": "object", "properties": {"text": {"type": "string", "maxLength": 20000}}, "required": ["text"]},
-      summary=lambda a: f"Set clipboard to: {str(a.get('text'))[:80]!r}", tags=TAGS)
+      summary=lambda a: f"Set clipboard to: {str(a.get('text'))[:80]!r}", tags=TAGS + ["deny-untrusted"])
 async def clipboard_set(**args: Any) -> dict:
     t = args.get("text")
     if not isinstance(t, str) or len(t) > 20000:

@@ -10,6 +10,7 @@ import unicodedata
 _CLOSE = re.compile(r"<\s*/\s*untrusted", re.IGNORECASE)
 _OPEN = re.compile(r"<\s*untrusted", re.IGNORECASE)
 _SRC_BAD = re.compile(r"[^A-Za-z0-9_.:@/\- ]")
+_FILLERS = {"\u3164", "\u115f", "\u1160", "\uffa0", "\u2800"}
 _TAG_OK = re.compile(r"^untrusted(-[0-9a-f]{4,32})?$")
 
 
@@ -25,8 +26,11 @@ def normalize(text: str) -> str:
         if un == text:
             break
         text = un
-    text = unicodedata.normalize("NFKC", text)
-    return "".join(ch for ch in text if unicodedata.category(ch) != "Cf")
+    text = unicodedata.normalize("NFKD", text)
+    # Drop format chars (Cf), combining marks (Mn: ú -> u) and Hangul/halfwidth filler lookalikes of blanks.
+    text = "".join(ch for ch in text
+                   if unicodedata.category(ch) not in ("Cf", "Mn") and ch not in _FILLERS)
+    return unicodedata.normalize("NFC", text)
 
 
 def fence(source: str, text: str, *, limit: int = 8000, tag: str | None = None) -> str:

@@ -80,7 +80,7 @@ async def type_text(**args: Any) -> dict:
 @tool(name="press_hotkey", tier=Tier.CONFIRM, description="Press a key combination, e.g. ['ctrl','shift','t'].",
       schema={"type": "object", "properties": {"keys": {"type": "array", "items": {"type": "string"}, "maxItems": 5}},
               "required": ["keys"]},
-      summary=lambda a: f"Press hotkey {'+'.join(map(str, a.get('keys') or []))}", tags=TAGS)
+      summary=lambda a: f"Press hotkey {'+'.join(map(str, a.get('keys') or []))}", tags=TAGS + ["deny-untrusted"])
 async def press_hotkey(**args: Any) -> dict:
     try:
         keys = parse_hotkey(args.get("keys"))
