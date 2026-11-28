@@ -2,7 +2,8 @@
 //! Responsibilities: launch + supervise the `jarvis-core` sidecar, tray, hotkeys,
 //! single instance, autostart, updater. All UI lives in the web frontend.
 
-
+#[allow(unused_imports)] // used only by the dev-mode stdout reader on some platforms
+use std::io::{BufRead, BufReader};
 use std::sync::Mutex;
 use std::time::Duration;
 
