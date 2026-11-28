@@ -64,18 +64,20 @@ jobs:
           PYTHONUNBUFFERED: "1"
         run: |
           $exe = Get-ChildItem desktop/src-tauri/binaries -Filter "jarvis-core-*.exe" | Select-Object -First 1
-          New-Item -ItemType Directory -Force -Path smoke | Out-Null
-          Copy-Item $exe.FullName smoke/jarvis-core.exe
-          Copy-Item -Recurse desktop/src-tauri/binaries/_internal smoke/_internal
-          $env:JARVIS_DATA_DIR = "$PWD/smoke/data"
-          $p = Start-Process smoke/jarvis-core.exe -PassThru -NoNewWindow -RedirectStandardOutput smoke/out.log -RedirectStandardError smoke/err.log
+          # Run from outside the checkout: inside it, Python could import the source tree and hide packaging bugs.
+          $smoke = Join-Path $env:RUNNER_TEMP "smoke"
+          New-Item -ItemType Directory -Force -Path $smoke | Out-Null
+          Copy-Item $exe.FullName "$smoke/jarvis-core.exe"
+          Copy-Item -Recurse desktop/src-tauri/binaries/_internal "$smoke/_internal"
+          $env:JARVIS_DATA_DIR = "$smoke/data"
+          $p = Start-Process "$smoke/jarvis-core.exe" -WorkingDirectory $smoke -PassThru -NoNewWindow -RedirectStandardOutput "$smoke/out.log" -RedirectStandardError "$smoke/err.log"
           $ok = $false
           for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
             Start-Sleep -Seconds 1
-            if ((Test-Path smoke/out.log) -and (Select-String -Path smoke/out.log -Pattern "JARVIS_READY" -Quiet)) { $ok = $true }
+            if ((Test-Path "$smoke/out.log") -and (Select-String -Path "$smoke/out.log" -Pattern "JARVIS_READY" -Quiet)) { $ok = $true }
           }
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-          if (-not $ok) { Get-Content smoke/err.log -Tail 40; throw "frozen jarvis-core never printed JARVIS_READY" }
+          if (-not $ok) { Get-Content "$smoke/err.log" -Tail 40; throw "frozen jarvis-core never printed JARVIS_READY" }
           "frozen core OK"
 
       - name: Install frontend dependencies
@@ -100,6 +102,28 @@ jobs:
             echo "expected exactly one NSIS installer, found ${#installers[@]}"
             exit 1
           fi
+
+      - name: Smoke-test the installed app (real installer, installed core)
+        shell: pwsh
+        env:
+          JARVIS_TEST_SECRETS: "1"
+          PYTHONUNBUFFERED: "1"
+        run: |
+          $setup = Get-ChildItem desktop/src-tauri/target/release/bundle/nsis -Filter "*-setup.exe" | Select-Object -First 1
+          $dest = Join-Path $env:RUNNER_TEMP "jarvis-install"
+          Start-Process $setup.FullName -ArgumentList "/S", "/D=$dest" -Wait
+          if (-not (Test-Path "$dest/jarvis-core.exe")) { Get-ChildItem $dest -ErrorAction SilentlyContinue; throw "installer did not place jarvis-core.exe" }
+          if (-not (Test-Path "$dest/_internal/core/brain/persona.md")) { throw "installer flattened or dropped _internal (persona.md missing)" }
+          $env:JARVIS_DATA_DIR = "$dest/data"
+          $p = Start-Process "$dest/jarvis-core.exe" -WorkingDirectory $dest -PassThru -NoNewWindow -RedirectStandardOutput "$dest/out.log" -RedirectStandardError "$dest/err.log"
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1
+            if ((Test-Path "$dest/out.log") -and (Select-String -Path "$dest/out.log" -Pattern "JARVIS_READY" -Quiet)) { $ok = $true }
+          }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { Get-Content "$dest/err.log" -Tail 40; throw "installed jarvis-core never printed JARVIS_READY" }
+          "installed core OK"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02  # v4
         with:
