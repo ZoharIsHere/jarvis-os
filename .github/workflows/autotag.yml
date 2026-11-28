@@ -1,0 +1,36 @@
+name: Auto-tag release
+
+# Bumping VERSION on main is the whole release process: this job creates tag v<VERSION>
+# (with RELEASES_TOKEN so the tag push triggers release.yml; GITHUB_TOKEN-made tags don't).
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
+      - name: Create tag if missing
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN}" ]; then echo "RELEASES_TOKEN missing; skipping"; exit 0; fi
+          v="$(tr -d '[:space:]' < VERSION)"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "bad VERSION '$v'"; exit 1; fi
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://api.github.com/repos/${REPO}/git/ref/tags/v${v}")
+          if [ "$code" = "200" ]; then echo "v${v} already tagged"; exit 0; fi
+          curl -sf -X POST -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${REPO}/git/refs" \
+            -d "{\"ref\":\"refs/tags/v${v}\",\"sha\":\"${SHA}\"}" > /dev/null
+          echo "created v${v} -> release.yml will build it"

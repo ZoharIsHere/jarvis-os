@@ -32,6 +32,9 @@ python -m pytest tests/ -q
 
 ## Versioning and release
 
+To ship: change `VERSION` on main (e.g. 0.1.2). `autotag.yml` tags it and `release.yml` builds and publishes; installed apps then update themselves.
+
+
 1. Merge to `main`, then tag: `git tag v1.4.2 && git push origin v1.4.2`.
 2. `scripts/set_version.py` applies the tag to:
    - `desktop/src-tauri/tauri.conf.json` and `desktop/package.json` (`version`)
