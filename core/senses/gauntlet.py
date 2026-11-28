@@ -110,12 +110,17 @@ async def execute_action(action: dict[str, Any], event: GestureEvent, bus: Any =
         await runner(str(action["name"]), args)
     elif typ == "say":
         text = str(action.get("text", ""))
+        untrusted_sources: list[str] = []
         if "{window}" in text:
+            untrusted_sources.append("window_title")
             res = await runner("get_active_window", {})
             title = str(res.get("title", "")) if isinstance(res, dict) else ""
             from core.brain.fencing import fence
             text = text.replace("{window}", fence("window_title", title[:200]))
-        await _util.publish("user.say", {"text": text, "source": "gesture"}, bus)
+        ev: dict[str, Any] = {"text": text, "source": "gesture"}
+        if untrusted_sources:  # the agent seeds turn.untrusted from this so confirmations show provenance
+            ev["untrusted_sources"] = untrusted_sources
+        await _util.publish("user.say", ev, bus)
     elif typ == "publish":
         await _util.publish(str(action["event"]), dict(action.get("data") or {}), bus)
 

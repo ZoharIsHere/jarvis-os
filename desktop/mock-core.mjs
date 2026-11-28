@@ -87,7 +87,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/setup/status") return j(200, { secrets, connectors });
   if (url.pathname === "/setup/secret") { const s = secrets.find((x) => x.name === data.name); if (!s) return j(404, {}); s.set = true; return j(200, { ok: true }); }
   if (url.pathname.startsWith("/setup/login/")) { const c = connectors.find((x) => x.id === url.pathname.split("/").pop()); if (!c) return j(404, {}); c.ok = true; c.error = null; return j(200, { ok: true }); }
-  if (url.pathname === "/link/pair") return j(200, { uri: "jarvis://pair?k=mockMockMockMockMockMockMockMockMockMockMock0&u=https%3A%2F%2Fexample.supabase.co&a=mockAnonKeyMockAnonKeyMockAnonKey" });
+  if (url.pathname === "/link/pair") return j(200, { fingerprint: "a1b2c3d4", uri: "jarvis://pair?k=mockMockMockMockMockMockMockMockMockMockMock0&u=https%3A%2F%2Fexample.supabase.co&a=mockAnonKeyMockAnonKeyMockAnonKey" });
   if (url.pathname === "/chat") { talk(data.text || ""); return j(200, { ok: true }); }
   return j(404, { error: "not found" });
 });

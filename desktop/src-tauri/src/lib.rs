@@ -17,11 +17,22 @@ pub struct CoreInfo {
     pub token: String,
 }
 
-#[derive(Default)]
 struct CoreState {
     info: Mutex<Option<CoreInfo>>,
     /// An update was installed and the app should restart the next time the HUD is hidden.
     pending_restart: Mutex<bool>,
+    /// Last armed state the core confirmed (true until a disarm succeeds).
+    armed: std::sync::atomic::AtomicBool,
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        CoreState {
+            info: Mutex::new(None),
+            pending_restart: Mutex::new(false),
+            armed: std::sync::atomic::AtomicBool::new(true),
+        }
+    }
 }
 
 // ---------------------------------------------------------------- window helpers
@@ -98,6 +109,46 @@ fn set_armed_label(app: AppHandle, armed: bool) {
     }
 }
 
+/// Kill switch / arm, performed by the shell itself over authenticated loopback HTTP so it never depends on
+/// the HUD websocket (or the webview) being alive. Emits `kill-switch` {ok, armed, error?} for the HUD toast.
+fn set_armed_http(app: &AppHandle, armed: bool) {
+    use std::sync::atomic::Ordering;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let info = app.state::<CoreState>().info.lock().unwrap().clone();
+        let body = serde_json::json!({ "armed": armed }).to_string();
+        let mut last = String::from("core is not running");
+        let mut ok = false;
+        if let Some(info) = info {
+            for _ in 0..2 {
+                match post_to_core_timeout(&info, "/settings", &body, Duration::from_secs(4)) {
+                    Ok(true) => {
+                        ok = true;
+                        break;
+                    }
+                    Ok(false) => last = "core rejected the request".into(),
+                    Err(e) => last = e,
+                }
+            }
+        }
+        if ok {
+            app.state::<CoreState>().armed.store(armed, Ordering::SeqCst);
+            if let Some(item) = app.try_state::<TrayArm>() {
+                let _ = item.0.set_text(if armed { "Disarm" } else { "Arm" });
+            }
+        }
+        let _ = app.emit(
+            "kill-switch",
+            serde_json::json!({ "ok": ok, "armed": armed, "error": if ok { serde_json::Value::Null } else { last.into() } }),
+        );
+    });
+}
+
+#[tauri::command]
+fn set_armed(app: AppHandle, armed: bool) {
+    set_armed_http(&app, armed);
+}
+
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
@@ -118,9 +169,15 @@ fn sso_target(connector_id: &str) -> Option<(&'static str, &'static str, &'stati
 
 /// Minimal loopback HTTP/1.1 POST to the core (no extra dependency). The cookie never reaches the HUD JS.
 fn post_to_core(info: &CoreInfo, path: &str, body: &str) -> Result<bool, String> {
+    post_to_core_timeout(info, path, body, Duration::from_secs(20))
+}
+
+fn post_to_core_timeout(info: &CoreInfo, path: &str, body: &str, timeout: Duration) -> Result<bool, String> {
     use std::io::{Read, Write};
-    let mut s = std::net::TcpStream::connect(("127.0.0.1", info.port)).map_err(|e| e.to_string())?;
-    s.set_read_timeout(Some(Duration::from_secs(20))).ok();
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], info.port));
+    let mut s = std::net::TcpStream::connect_timeout(&addr, timeout).map_err(|e| e.to_string())?;
+    s.set_read_timeout(Some(timeout)).ok();
+    s.set_write_timeout(Some(timeout)).ok();
     let req = format!(
         "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-Jarvis-Token: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         info.port, info.token, body.len()
@@ -345,6 +402,7 @@ pub fn run() {
             hide_window,
             set_always_on_top,
             set_armed_label,
+            set_armed,
             quit_app,
             open_sso_window
         ])
@@ -375,7 +433,7 @@ pub fn run() {
                                 return;
                             }
                             if shortcut == &kill {
-                                let _ = app.emit("hotkey", "disarm");
+                                set_armed_http(app, false);
                             } else if shortcut == &wake {
                                 let was_visible = main_window(app).map(|w| w.is_visible().unwrap_or(false)).unwrap_or(false);
                                 toggle_hud(app);
@@ -430,7 +488,9 @@ pub fn run() {
                         let _ = app.emit("hotkey", "wake");
                     }
                     "arm" => {
-                        let _ = app.emit("tray", "toggle-arm");
+                        use std::sync::atomic::Ordering;
+                        let now_armed = app.state::<CoreState>().armed.load(Ordering::SeqCst);
+                        set_armed_http(app, !now_armed);
                     }
                     "pair" => {
                         show_hud(app);

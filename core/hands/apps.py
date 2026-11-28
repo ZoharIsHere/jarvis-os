@@ -171,8 +171,36 @@ def _open_url(u: str) -> dict:
     return {"url": u}
 
 
-@tool(name="open_url", tier=Tier.SAFE, description="Open an http(s) URL in the default browser.",
-      schema={"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}, tags=TAGS)
+def host_allowed(host: str, allowlist: Any) -> bool:
+    host = (host or "").lower().rstrip(".")
+    if not isinstance(allowlist, (list, tuple)):
+        return False
+    for d in allowlist:
+        d = str(d).strip().lower().lstrip(".")
+        if d and (host == d or host.endswith("." + d)):
+            return True
+    return False
+
+
+def open_url_confirm_reason(args: dict[str, Any], get_setting: Any) -> str | None:
+    """open_url is automatic only for plain allowlisted-host URLs; a query/fragment can smuggle data out."""
+    try:
+        u = validate_url(args.get("url"))
+    except ValueError:
+        return "invalid url"
+    p = urlparse(u)
+    if p.query or p.fragment or "?" in u or "#" in u:
+        return "URL carries a query string or fragment (possible data exfiltration)"
+    if not host_allowed(p.hostname or "", get_setting("url_allowlist")):
+        return f"host '{p.hostname}' is not in the URL allowlist"
+    return None
+
+
+@tool(name="open_url", tier=Tier.SAFE, description="Open an http(s) URL in the default browser. "
+      "Non-allowlisted hosts and URLs with query strings/fragments need user confirmation.",
+      schema={"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}, tags=TAGS,
+      summary=lambda a: f"Open URL in the browser: {str(a.get('url'))[:300]}",
+      confirm_if=open_url_confirm_reason)
 async def open_url(**args: Any) -> dict:
     try:
         u = validate_url(args.get("url"))

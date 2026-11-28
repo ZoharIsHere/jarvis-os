@@ -42,7 +42,26 @@ EXECUTABLE_SUFFIXES = {
     ".exe", ".bat", ".cmd", ".com", ".scr", ".msi", ".msp", ".ps1", ".psm1", ".vbs", ".vbe",
     ".js", ".jse", ".wsf", ".wsh", ".hta", ".reg", ".lnk", ".url", ".cpl", ".jar", ".pif",
     ".appx", ".msix", ".dll", ".sh", ".py",
+    ".msc", ".chm", ".appref-ms", ".application", ".iso", ".img", ".vhd", ".vhdx", ".xll",
+    ".settingcontent-ms", ".library-ms", ".search-ms", ".scf", ".website", ".docm", ".xlsm", ".pptm",
 }
+
+# Locations (relative to the profile, lower-case parts) where a dropped file persists or auto-runs.
+PERSISTENCE_PREFIXES: tuple[tuple[str, ...], ...] = (
+    ("appdata",),
+)
+PERSISTENCE_ANYWHERE_NAMES = {"startup", "start menu"}
+
+
+def is_persistence_location(resolved: PurePath, home: PurePath) -> bool:
+    """True if `resolved` is under AppData, a Startup folder or a Start Menu folder."""
+    try:
+        parts = tuple(x.lower() for x in resolved.relative_to(home).parts)
+    except ValueError:
+        return True  # outside the profile: treat as unsafe
+    if any(parts[: len(p)] == p for p in PERSISTENCE_PREFIXES):
+        return True
+    return any(x in PERSISTENCE_ANYWHERE_NAMES for x in parts)
 
 
 class PathError(ValueError):

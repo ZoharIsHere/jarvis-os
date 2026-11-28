@@ -8,7 +8,7 @@ Source repo: `ZoharIsHere/jarvis-os` (private). Binaries only: `ZoharIsHere/jarv
 |---|---|---|
 | `.github/workflows/ci.yml` | every push and pull request | `core` (Python 3.11, pytest), `desktop` (npm build), `android` (`testDebugUnitTest`), `secret-scan` (gitleaks, fails on findings) |
 | `.github/workflows/bootstrap.yml` | manual, and push to `main` until bootstrapped | generates signing keys, stores repo secrets, ensures releases repo, tags `v0.1.0` |
-| `.github/workflows/release.yml` | tag `v*` | `windows` (PyInstaller, Tauri NSIS, signed), `android` (signed APK), `publish` (public release + `latest.json`) |
+| `.github/workflows/release.yml` | tag `v*` | `windows` (PyInstaller, Tauri NSIS, unsigned, no secrets), `windows-sign` (only job holding the updater key; `environment: release`), `android` (signed APK, `environment: release`), `publish` (public release + `latest.json`) |
 
 Local equivalents of the Python steps:
 
@@ -70,3 +70,8 @@ scripts/dev.sh                                              # Linux/macOS: CI-fi
 
 Both create `build/venv`, start `python -m core` with `JARVIS_DEV=1`, then run `npm run tauri dev`.
 `build/` is git-ignored.
+
+
+## Supply-chain hardening
+
+Every third-party action in `.github/workflows/*.yml` is pinned to a full commit SHA with a `# vX` comment. Jobs that hold signing material or the releases token (`windows-sign`, `android`, `publish`) run in the auto-created `release` environment; the Tauri updater key is only ever present in `windows-sign`, which runs no project build code. To bump an action, resolve the new tag with `git ls-remote https://github.com/<owner>/<repo> refs/tags/<tag>^{}` (falling back to the unpeeled ref) and update both SHA and comment.

@@ -9,10 +9,15 @@ from ._common import TAGS, err, gate, win_call
 
 MAX_TYPE = 2000
 BLOCKED_COMBOS = {frozenset(c) for c in (
-    ("win", "r"), ("win", "x"), ("ctrl", "alt", "delete"), ("ctrl", "alt", "del"), ("win", "l", "ctrl"),
+    ("win", "r"), ("win", "x"), ("win", "s"), ("ctrl", "alt", "delete"), ("ctrl", "alt", "del"),
+    ("win", "l", "ctrl"), ("ctrl", "esc"), ("ctrl", "shift", "esc"),
 )}
+BARE_BLOCKED = {frozenset({"win"})}  # the Start menu opens on a lone Win press (type-ahead -> shell)
 SHELL_PROCESSES = {"cmd.exe", "powershell.exe", "pwsh.exe", "windowsterminal.exe", "wt.exe", "conhost.exe",
-                   "bash.exe", "wsl.exe", "mintty.exe", "regedit.exe", "mmc.exe", "openconsole.exe"}
+                   "bash.exe", "wsl.exe", "mintty.exe", "regedit.exe", "mmc.exe", "openconsole.exe",
+                   "startmenuexperiencehost.exe", "searchhost.exe", "searchapp.exe"}
+SHELL_TITLE_WORDS = ("terminal", "powershell", "cmd", "bash", "command prompt")
+RUN_DIALOG_TITLES = ("run", "ausführen", "הפעלה")
 _ALIASES = {"windows": "win", "cmd": "win", "control": "ctrl", "escape": "esc", "return": "enter", "del": "delete"}
 
 
@@ -27,6 +32,8 @@ def parse_hotkey(keys: Any) -> list[str]:
         if k not in _win.VK:
             raise ValueError(f"unknown key '{k}'")
     s = frozenset(norm)
+    if s in BARE_BLOCKED:
+        raise ValueError("this key combination is blocked")
     for blocked in BLOCKED_COMBOS:
         if blocked <= s:
             raise ValueError("this key combination is blocked")
@@ -35,7 +42,12 @@ def parse_hotkey(keys: Any) -> list[str]:
 
 def _target_is_shell() -> str | None:
     f = _win.foreground()
-    if f["process"].lower() in SHELL_PROCESSES or f["title"].strip().lower() in ("run", "ausführen"):
+    proc, title = f["process"].lower(), f["title"].strip().lower()
+    if proc in SHELL_PROCESSES or title in RUN_DIALOG_TITLES:
+        return f["process"] or f["title"]
+    if proc == "code.exe" and any(w in title for w in SHELL_TITLE_WORDS):  # VS Code integrated terminal
+        return f["process"] or f["title"]
+    if any(w in title for w in SHELL_TITLE_WORDS):
         return f["process"] or f["title"]
     return None
 
@@ -55,8 +67,9 @@ def _hotkey(keys: list[str]) -> dict:
 
 @tool(name="type_text", tier=Tier.CONFIRM, description="Type text into the focused window (refuses terminals/Run dialog).",
       schema={"type": "object", "properties": {"text": {"type": "string", "maxLength": MAX_TYPE}}, "required": ["text"]},
+      # the executor refuses (not just confirms) this tool when the turn has touched untrusted content
       summary=lambda a: f"Type {len(str(a.get('text','')))} chars into the focused window: {str(a.get('text'))[:60]!r}",
-      tags=TAGS)
+      tags=TAGS + ["deny-untrusted"])
 async def type_text(**args: Any) -> dict:
     t = args.get("text")
     if not isinstance(t, str) or not t or len(t) > MAX_TYPE:

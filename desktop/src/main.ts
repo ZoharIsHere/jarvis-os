@@ -171,17 +171,19 @@ async function wireTauri() {
   const { listen } = await import("@tauri-apps/api/event");
   listen<string>("hotkey", (e) => {
     if (e.payload === "wake") { core.send("ui.event", { panel_id: "_system", action: "wake", payload: { source: "hotkey" } }); input.focus({ preventScroll: true }); }
-    if (e.payload === "disarm") { pushSetting("gauntlet_armed", false); core.send("settings.set", { key: "armed", value: false }); toast("warn", "Kill switch: hands, gauntlet and phone link disarmed."); }
+  });
+  // Kill switch and tray Arm/Disarm are performed by the Rust shell over authenticated HTTP (not the websocket);
+  // it reports the outcome here.
+  listen<{ ok: boolean; armed: boolean; error?: string | null }>("kill-switch", (e) => {
+    const { ok, armed, error } = e.payload;
+    if (!ok) { toast("error", `${armed ? "Arm" : "KILL SWITCH"} FAILED: ${error ?? "core unreachable"}. Quit JARVIS from the tray if needed.`); return; }
+    localStorage.setItem("jarvis.armed", armed ? "1" : "0");
+    if (!armed) pushSetting("gauntlet_armed", false);
+    toast(armed ? "info" : "warn", armed ? "Armed." : "Kill switch: hands, gauntlet and phone link disarmed.");
   });
   listen<string>("tray", (e) => {
     if (e.payload === "pair") openPair(app);
     if (e.payload === "settings") openSettingsUI();
-    if (e.payload === "toggle-arm") {
-      const armed = !(localStorage.getItem("jarvis.armed") !== "0");
-      localStorage.setItem("jarvis.armed", armed ? "1" : "0");
-      core.setSetting("armed", armed); tauriInvoke("set_armed_label", { armed });
-      toast(armed ? "info" : "warn", armed ? "Armed." : "Disarmed: hands, gauntlet and phone link are off.");
-    }
   });
   listen<boolean>("hud-visibility", (e) => setVisible(e.payload));
 }

@@ -26,6 +26,12 @@ def get_pair_key(create: bool = False) -> bytes | None:
     return key
 
 
+def fingerprint(key: bytes) -> str:
+    """First 8 hex chars of sha256(raw key). Shown on the PC pair screen and on the phone before it pairs."""
+    import hashlib
+    return hashlib.sha256(key).hexdigest()[:8]
+
+
 def build_uri(key: bytes, url: str, anon: str) -> str:
     return f"jarvis://pair?k={crypto.key_to_b64url(key)}&u={quote(url, safe='')}&a={quote(anon, safe='')}"
 
@@ -44,7 +50,8 @@ router = APIRouter()
 async def link_pair() -> dict:
     uri = current_uri(create=True)
     ok = bool(secret("SUPABASE_URL") and secret("SUPABASE_ANON_KEY"))
-    return {"uri": uri, "configured": ok}
+    key = get_pair_key(create=False)
+    return {"uri": uri, "configured": ok, "fingerprint": fingerprint(key) if key else None}
 
 
 @router.post("/link/unpair")

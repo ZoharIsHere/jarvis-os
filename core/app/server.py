@@ -337,6 +337,14 @@ def create_app(token: str, *, db: Database | None = None, bus: Bus | None = None
     async def get_settings() -> dict[str, Any]:
         return core.hud_settings()
 
+    @app.post("/settings", dependencies=[Depends(require_token)])
+    async def post_settings(body: dict[str, Any]) -> dict[str, Any]:
+        """Token-authenticated settings write (same semantics as ws `settings.set`). The Rust shell uses it
+        for the kill switch so disarming never depends on the HUD websocket being alive."""
+        for k, v in list(body.items())[:16]:
+            await core.apply_setting(k, v, hud=True)
+        return core.hud_settings()
+
     @app.post("/setup/secret", dependencies=[Depends(require_token)])
     async def setup_secret(body: SecretIn) -> dict[str, Any]:
         if body.name not in {s.name for s in core.secret_specs() if s.kind != "sso"}:

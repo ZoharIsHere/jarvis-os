@@ -56,15 +56,19 @@ class MainActivity : ComponentActivity() {
                     LinkService.start(ctx)
                     stage = if (ctx.onboarded) Stage.HOME else Stage.ONBOARD
                 }
-                // jarvis://pair?... opened from the camera app or a tapped link
+                // jarvis://pair?... opened from the camera app or a tapped link. It never pairs by itself: it only
+                // pre-fills the pair screen (which shows the key fingerprint and waits for an explicit tap), and it
+                // is ignored while a pairing exists (re-pairing must be started from Settings, which clears it).
+                var prefill by remember { mutableStateOf<com.zohar.jarvis.link.Pairing?>(null) }
                 LaunchedEffect(deepLink) {
                     val raw = deepLink ?: return@LaunchedEffect
                     deepLink = null
-                    parsePairUri(raw)?.let { pair(it) }
+                    if (!com.zohar.jarvis.link.PairLink.deepLinkAllowed(Store.pairing(ctx) != null)) return@LaunchedEffect
+                    prefill = parsePairUri(raw)
                 }
                 when (stage) {
                     Stage.ONBOARD -> OnboardingScreen(tick) { ctx.onboarded = true; stage = if (Store.pairing(ctx) == null) Stage.PAIR else Stage.HOME }
-                    Stage.PAIR -> PairScreen(onPaired = ::pair)
+                    Stage.PAIR -> PairScreen(prefill = prefill, onPaired = { prefill = null; pair(it) })
                     Stage.HOME -> {
                         DisposableEffect(Unit) { LinkService.start(ctx); AlarmScheduler.rescheduleAll(ctx); onDispose { } }
                         HomeScreen(onRepair = { LinkService.stop(ctx); Store.clearPairing(ctx); stage = Stage.PAIR })

@@ -18,6 +18,8 @@ log = logging.getLogger("jarvis.executor")
 
 KILL_SWITCH_TAGS = frozenset({"hands", "gauntlet", "link"})
 HIGH_RISK_TAGS = frozenset({"hands", "link", "destructive", "high_risk"})
+# SAFE tools carrying these tags are escalated to CONFIRM once the turn has touched untrusted content
+UNTRUSTED_ESCALATE_TAGS = frozenset({"hands", "link", "memory-write"})
 CONFIRM_TIMEOUT_S = 60.0
 TOOL_TIMEOUT_S = 120.0
 MAX_PENDING_CONFIRMS = 5
@@ -104,13 +106,28 @@ class Executor:
             self._audit(name, "rate_limited", tier, caller, args, prov)
             return {"ok": False, "error": "rate limit exceeded for this tool; try again shortly"}
 
+        if prov and "deny-untrusted" in spec.tags:
+            self._audit(name, "refused_untrusted", tier, caller, args, prov)
+            return {"ok": False, "error": "refused: arguments may derive from untrusted content "
+                                          f"({', '.join(prov)}); ask the user to type this themselves"}
+
         err = self._validate(spec, args)
         if err:
             self._audit(name, "invalid_args", tier, caller, args, prov, err)
             return {"ok": False, "error": f"invalid arguments: {err}"}
 
-        if spec.tier is Tier.CONFIRM:
-            approved, why = await self._confirm(spec, args, prov)
+        needs_confirm = spec.tier is Tier.CONFIRM
+        reason: str | None = None
+        if not needs_confirm and prov and UNTRUSTED_ESCALATE_TAGS & set(spec.tags):
+            needs_confirm, reason = True, "untrusted_provenance"
+        if not needs_confirm and spec.confirm_if is not None:
+            try:
+                reason = spec.confirm_if(args, self.db.get_setting)
+            except Exception:
+                reason = "policy_check_failed"
+            needs_confirm = reason is not None
+        if needs_confirm:
+            approved, why = await self._confirm(spec, args, prov, escalated=reason)
             if not approved:
                 self._audit(name, f"denied:{why}", tier, caller, args, prov)
                 return {"ok": False, "error": "denied", "reason": why}
@@ -154,27 +171,30 @@ class Executor:
         except Exception:  # audit failure must never be silent, but must not crash a turn
             log.exception("audit write failed")
 
-    def _summary(self, spec: ToolSpec, args: dict[str, Any], prov: list[str]) -> str:
+    def _summary(self, spec: ToolSpec, args: dict[str, Any], prov: list[str], escalated: str | None = None) -> str:
         try:
             base = spec.summary(args) if spec.summary else f"{spec.name}({preview(args, 200)})"
         except Exception:
             base = f"{spec.name}({preview(args, 200)})"
         base = redact(base)
+        if escalated and spec.tier is Tier.SAFE:
+            base = f"[normally automatic; confirmation required: {escalated}] " + base
         if prov:
             base += f" [arguments may derive from untrusted content: {', '.join(prov)}]"
         return base
 
-    async def _confirm(self, spec: ToolSpec, args: dict[str, Any], prov: list[str]) -> tuple[bool, str]:
+    async def _confirm(self, spec: ToolSpec, args: dict[str, Any], prov: list[str],
+                       escalated: str | None = None) -> tuple[bool, str]:
         if len(self._pending) >= MAX_PENDING_CONFIRMS:
             return False, "too_many_pending"
         cid = uuid.uuid4().hex
         fut: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
         self._pending[cid] = fut
-        risk = "high" if (prov or HIGH_RISK_TAGS & set(spec.tags)) else "medium"
+        risk = "high" if (prov or escalated or HIGH_RISK_TAGS & set(spec.tags)) else "medium"
         self._audit(spec.name, "confirm_requested", spec.tier.value, "executor", args, prov)
         try:
             await self.bus.publish("confirm.request", {
-                "id": cid, "tool": spec.name, "summary": self._summary(spec, args, prov),
+                "id": cid, "tool": spec.name, "summary": self._summary(spec, args, prov, escalated),
                 "risk": risk, "args_preview": preview(args),
             })
             try:

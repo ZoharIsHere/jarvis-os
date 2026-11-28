@@ -7,6 +7,7 @@ from typing import Any
 
 from core.app.bus import Bus, bus as _global_bus
 from core.memory.db import Database, get_db
+from core.tools.context import TURN_PRIVATE
 from core.tools.registry import REGISTRY, Tier, tool
 
 _bus: Bus | None = None
@@ -32,8 +33,32 @@ ACCENTS = {"cyan", "amber", "red"}
 PANEL_TYPES = {"text", "list", "timeline", "metric", "gauge", "chart", "table", "checklist",
                "code", "confirm", "gesture", "media"}
 MAX_PANELS = 12
-PROTECTED_SETTINGS = {"armed"}  # only the user (HUD / tray) may flip these
+# Only the user (HUD / tray) may flip these; the assistant can never change them even with approval.
+PROTECTED_SETTINGS = {"armed", "hands_enabled", "gauntlet_armed", "voice_enabled", "url_allowlist",
+                      "rate_limit_per_min", "ollama_url"}
 SETTING_KEY_RE = re.compile(r"^[a-z0-9_.]{1,64}$")
+MODEL_RE = re.compile(r"^[a-z0-9.\-]+$")
+CLOUD_MODELS = {"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-2.0-flash"}
+GROQ_MODELS = {"llama-3.3-70b-versatile", "llama-3.1-8b-instant"}
+LOCAL_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}$")
+
+
+def _v_cloud(v: Any) -> bool:
+    return isinstance(v, str) and bool(MODEL_RE.match(v)) and v in CLOUD_MODELS
+
+
+def _v_groq(v: Any) -> bool:
+    return isinstance(v, str) and bool(MODEL_RE.match(v)) and v in GROQ_MODELS
+
+
+# key -> validator. Anything not listed here cannot be set by the assistant.
+SETTABLE: dict[str, Any] = {
+    "local_model": lambda v: isinstance(v, str) and bool(LOCAL_MODEL_RE.match(v)),
+    "cloud_model": _v_cloud,
+    "groq_model": _v_groq,
+    "router_mode": lambda v: v in ("auto", "local", "cloud"),
+    "voice_tts": lambda v: isinstance(v, bool),
+}
 
 
 def normalize_layout(raw: dict[str, Any]) -> dict[str, Any]:
@@ -88,13 +113,15 @@ async def show_panels(**args: Any) -> dict[str, Any]:
 
 
 @tool(name="remember", tier=Tier.SAFE, private=False,
+      tags=["memory-write"],
       description="Store a durable fact or preference about the user for later recall.",
       schema={"type": "object", "properties": {"text": {"type": "string", "maxLength": 2000},
                                                "tags": {"type": "string", "maxLength": 200}},
               "required": ["text"]})
 async def remember(text: str, tags: str = "") -> dict[str, Any]:
-    mid = _the_db().add_memory(text.strip()[:2000], tags.strip()[:200])
-    return {"ok": True, "id": mid}
+    private = TURN_PRIVATE.get()
+    mid = _the_db().add_memory(text.strip()[:2000], tags.strip()[:200], private=private)
+    return {"ok": True, "id": mid, "private": private} if private else {"ok": True, "id": mid}
 
 
 @tool(name="recall", tier=Tier.SAFE, private=False,
@@ -103,8 +130,13 @@ async def remember(text: str, tags: str = "") -> dict[str, Any]:
                                                "limit": {"type": "integer", "minimum": 1, "maximum": 20}},
               "required": ["query"]})
 async def recall(query: str, limit: int = 8) -> dict[str, Any]:
-    rows = _the_db().search_memories(query, limit=limit)
-    return {"ok": True, "memories": [{"id": r["id"], "text": r["text"], "tags": r["tags"]} for r in rows]}
+    in_private = TURN_PRIVATE.get()
+    rows = _the_db().search_memories(query, limit=limit, include_private=in_private)
+    out: dict[str, Any] = {"ok": True,
+                           "memories": [{"id": r["id"], "text": r["text"], "tags": r["tags"]} for r in rows]}
+    if any(r.get("private") for r in rows):
+        out["private"] = True  # the agent keeps the turn private (local-only) from here on
+    return out
 
 
 @tool(name="get_time", tier=Tier.SAFE, private=False,
@@ -126,10 +158,11 @@ def _set_setting_summary(args: dict[str, Any]) -> str:
                              "value": {"type": ["string", "number", "boolean"]}},
               "required": ["key", "value"]})
 async def set_setting(key: str, value: Any) -> dict[str, Any]:
-    if not SETTING_KEY_RE.match(key) or key in PROTECTED_SETTINGS:
+    if not isinstance(key, str) or not SETTING_KEY_RE.match(key) or key in PROTECTED_SETTINGS \
+            or key not in SETTABLE:
         return {"ok": False, "error": f"setting '{key}' cannot be changed by the assistant"}
-    if isinstance(value, str) and len(value) > 500:
-        return {"ok": False, "error": "value too long"}
+    if not SETTABLE[key](value):
+        return {"ok": False, "error": f"invalid value for setting '{key}'"}
     _the_db().set_setting(key, value)
     await _the_bus().publish("settings.set", {"key": key, "value": value, "applied": True})
     await _the_bus().publish("settings.changed", {"key": key, "value": value})

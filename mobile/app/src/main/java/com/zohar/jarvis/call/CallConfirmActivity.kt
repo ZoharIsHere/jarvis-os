@@ -43,6 +43,7 @@ class CallConfirmActivity : ComponentActivity() {
     private var name by mutableStateOf("")
     private var reason by mutableStateOf("")
     private var answered = false
+    private val lock = FirstRequestLock()
 
     private val askCallPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
         place(granted)
@@ -52,6 +53,11 @@ class CallConfirmActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         com.zohar.jarvis.util.Screen.showOverLock(this)
         read(intent)
+        if (!CallPolicy.isValidNumber(number)) {  // refuse malformed numbers (USSD, *#..#, tel: injection)
+            answered = true
+            report(false)
+            return
+        }
         setContent {
             JarvisTheme {
                 Column(
@@ -79,9 +85,11 @@ class CallConfirmActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); read(intent); answered = false }
+    // The screen stays locked to the first request: a later intent can never swap the number under the user.
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent) }
 
     private fun read(i: Intent) {
+        if (!lock.accept(i.getStringExtra(EXTRA_ID).orEmpty())) return
         id = i.getStringExtra(EXTRA_ID).orEmpty()
         number = i.getStringExtra(EXTRA_NUMBER).orEmpty()
         name = i.getStringExtra(EXTRA_NAME).orEmpty()
@@ -95,7 +103,7 @@ class CallConfirmActivity : ComponentActivity() {
     }
 
     private fun place(direct: Boolean) {
-        if (answered) return
+        if (answered || !CallPolicy.isValidNumber(number)) return
         answered = true
         val uri = Uri.fromParts("tel", number, null)
         val ok = try {

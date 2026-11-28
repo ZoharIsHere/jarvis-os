@@ -42,38 +42,42 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.zohar.jarvis.link.Envelope
+import com.zohar.jarvis.link.PairLink
 import com.zohar.jarvis.link.Pairing
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Parses jarvis://pair?k=<b64url>&u=<url>&a=<anon>. Returns null if malformed. */
-fun parsePairUri(raw: String): Pairing? = try {
-    val u = Uri.parse(raw.trim())
-    if (u.scheme != "jarvis" || u.host != "pair") null
-    else {
-        val k = Envelope.keyFromB64Url(u.getQueryParameter("k") ?: return null)
-        val url = u.getQueryParameter("u") ?: return null
-        val a = u.getQueryParameter("a") ?: return null
-        if (!url.startsWith("https://") || a.isBlank()) null else Pairing(k, url, a)
-    }
-} catch (e: Exception) {
-    null
-}
+/** Parses jarvis://pair?k=<b64url>&u=<https://*.supabase.co>&a=<anon>. Returns null if malformed or off-policy. */
+fun parsePairUri(raw: String): Pairing? = PairLink.parse(raw)
 
 @Composable
-fun PairScreen(onPaired: (Pairing) -> Unit) {
+fun PairScreen(prefill: Pairing? = null, onPaired: (Pairing) -> Unit) {
     val ctx = LocalContext.current
     var hasCam by remember { mutableStateOf(ContextCompat.checkSelfPermission(ctx, Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) }
     var error by remember { mutableStateOf<String?>(null) }
     var manual by remember { mutableStateOf("") }
+    // Nothing is stored until the user compares the fingerprint with the PC and taps Pair.
+    var candidate by remember(prefill) { mutableStateOf(prefill) }
     val askCam = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { hasCam = it }
     LaunchedEffect(Unit) { if (!hasCam) askCam.launch(Manifest.permission.CAMERA) }
 
     val handle: (String) -> Unit = { raw ->
         val p = parsePairUri(raw)
-        if (p != null) onPaired(p) else error = "That code is not a JARVIS pairing code, sir."
+        if (p != null) { candidate = p; error = null } else error = "That code is not a valid JARVIS pairing code, sir."
     }
 
+    val cand = candidate
+    if (cand != null) {
+        Column(Modifier.fillMaxSize().background(Hud.Bg).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("CONFIRM PAIRING", style = Hud.Label)
+            Text("Key fingerprint", style = Hud.Body)
+            Text(PairLink.fingerprint(cand.key).uppercase(), style = Hud.Title)
+            Text("Compare this with the key shown in the PC pair window. Pair only if they are identical.", style = Hud.Body)
+            HudButton("Pair", { onPaired(cand) })
+            HudButton("Cancel", { candidate = null; manual = "" }, color = Hud.Red)
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().background(Hud.Bg).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("LINK TO PC", style = Hud.Label)
         Text("Open JARVIS on your PC, Settings, Phone, and point the camera at the code.", style = Hud.Body)

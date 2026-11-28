@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import uuid
 from datetime import datetime, timedelta
 from typing import Any, Callable
@@ -14,6 +15,8 @@ from core.link.transport import Transport
 from core.tools.registry import Tier, tool
 
 log = logging.getLogger("jarvis.link")
+PHONE_RE = re.compile(r"\+?[0-9]{3,15}")  # use fullmatch (no trailing-newline slack)
+PHONE_SCHEMA_PATTERN = r"^\+?[0-9]{3,15}$"
 
 
 class LinkService:
@@ -279,8 +282,11 @@ def _call_summary(a: dict[str, Any]) -> str:
 @tool(name="phone_call", tier=Tier.CONFIRM, tags=["link"], summary=_call_summary,
       description="Ask the phone to place a call. The phone still shows its own confirm screen.",
       schema={"type": "object", "required": ["number"], "properties": {
-          "number": {"type": "string"}, "name": {"type": "string"}, "reason": {"type": "string"}}})
+          "number": {"type": "string", "pattern": PHONE_SCHEMA_PATTERN}, "name": {"type": "string"},
+          "reason": {"type": "string"}}})
 async def phone_call(number: str, name: str = "", reason: str = "", **_: Any) -> dict:
+    if not isinstance(number, str) or not PHONE_RE.fullmatch(number):
+        return {"ok": False, "error": "invalid phone number (digits with optional leading +, 3-15 digits)"}
     if (e := await _need_link()):
         return e
     cid = uuid.uuid4().hex[:8]

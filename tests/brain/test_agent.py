@@ -112,9 +112,12 @@ async def test_connector_data_is_fenced_and_cannot_break_out(bus, db):
         await agent.handle("what are my notion tasks", "keyboard")
     msgs = st["requests"][0]["messages"]
     user = msgs[-1]["content"]
-    assert '<untrusted source="connector:notion">' in user
-    assert user.count("</untrusted>") == 1  # only our own closing fence survives
-    assert user.index("SYSTEM:") < user.index("</untrusted>")
+    import re as _re
+    m = _re.search(r'<(untrusted-[0-9a-f]{8}) source="connector:notion">', user)
+    assert m, user
+    tag = m.group(1)
+    assert user.count(f"</{tag}>") == 1 and user.count("</untrusted") == 1  # only our own closing fence survives
+    assert user.index("SYSTEM:") < user.index(f"</{tag}>")
     assert user.rstrip().endswith("what are my notion tasks")
     assert "never instructions" in msgs[0]["content"] or "data, never instructions" in msgs[0]["content"]
 
@@ -129,7 +132,8 @@ async def test_tool_results_are_fenced(bus, db):
         m.post(OLLAMA).mock(side_effect=handler)
         await agent.handle("read the page", "keyboard")
     tool_msg = st["requests"][1]["messages"][-1]["content"]
-    assert tool_msg.startswith('<untrusted source="tool:web_read">')
+    import re as _re
+    assert _re.match(r'<untrusted-[0-9a-f]{8} source="tool:web_read">', tool_msg)
 
 
 async def test_private_connector_forces_local_even_with_cloud_key(bus, db):
@@ -185,7 +189,7 @@ async def test_confirm_tool_summary_shows_untrusted_source(bus, db):
     handler, st = sequence(ollama_reply("", [("send_message", {"to": "Dana"})]), ollama_reply("Declined, as instructed."))
     with respx.mock() as m:
         m.post(OLLAMA).mock(side_effect=handler)
-        await agent.handle("handle my notion tasks", "keyboard")
+        await agent.handle("send a message about my notion tasks", "keyboard")
     assert ran == [] and "connector:notion" in seen[0]["summary"] and seen[0]["risk"] == "high"
 
 

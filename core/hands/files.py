@@ -7,7 +7,7 @@ from typing import Any
 
 from core.tools.registry import Tier, tool
 from ._common import TAGS, err, gate, win_call
-from .paths import PathError, is_executable_target, validate_user_path
+from .paths import PathError, is_executable_target, is_persistence_location, user_home, validate_user_path
 
 
 def _move(src: str, dst: str) -> dict:
@@ -35,6 +35,10 @@ async def file_move(**args: Any) -> dict:
         d = validate_user_path(args.get("dst"))
     except PathError as e:
         return err(str(e))
+    if is_executable_target(d):
+        return err("refusing to move into an executable/script file type")
+    if is_persistence_location(d, user_home().resolve()):
+        return err("destination is a startup/AppData/Start Menu location")
     if d.exists():
         return err("destination already exists")
     if not d.parent.exists():

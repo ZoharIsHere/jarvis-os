@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS memories (
     ts        REAL NOT NULL,
     text      TEXT NOT NULL,
     tags      TEXT NOT NULL DEFAULT '',
-    origin    TEXT NOT NULL DEFAULT 'model'
+    origin    TEXT NOT NULL DEFAULT 'model',
+    private   INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS audit (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -60,6 +61,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "ollama_url": "http://127.0.0.1:11434",
     "router_mode": "auto",  # auto | local | cloud
     "armed": True,
+    "url_allowlist": ["google.com", "youtube.com", "github.com", "notion.so", "lemida.biu.ac.il", "biu.ac.il",
+                      "web.mashov.info", "calendar.google.com", "wikipedia.org"],
 }
 
 
@@ -86,6 +89,12 @@ class Database:
         self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.execute("PRAGMA foreign_keys=ON")
         self._conn.executescript(SCHEMA)
+        self._migrate()
+
+    def _migrate(self) -> None:
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(memories)").fetchall()}
+        if "private" not in cols:  # databases created before the private flag existed
+            self._conn.execute("ALTER TABLE memories ADD COLUMN private INTEGER NOT NULL DEFAULT 0")
 
     def close(self) -> None:
         with self._lock:
@@ -134,23 +143,25 @@ class Database:
         return [dict(r) for r in reversed(rows)]
 
     # ---- memories -------------------------------------------------------
-    def add_memory(self, text: str, tags: str = "", origin: str = "model") -> int:
-        cur = self._exec("INSERT INTO memories(ts,text,tags,origin) VALUES(?,?,?,?)",
-                         (time.time(), text, tags, origin))
+    def add_memory(self, text: str, tags: str = "", origin: str = "model", private: bool = False) -> int:
+        cur = self._exec("INSERT INTO memories(ts,text,tags,origin,private) VALUES(?,?,?,?,?)",
+                         (time.time(), text, tags, origin, int(private)))
         return int(cur.lastrowid)
 
-    def search_memories(self, query: str, limit: int = 8) -> list[dict[str, Any]]:
+    def search_memories(self, query: str, limit: int = 8, include_private: bool = False) -> list[dict[str, Any]]:
+        """Private rows are returned only when the caller is in a private (local-only) turn."""
         terms = [t for t in query.lower().split() if len(t) > 1][:8]
         if not terms:
-            rows = self._exec("SELECT * FROM memories ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            rows = self._exec("SELECT * FROM memories WHERE (?1 OR private=0) ORDER BY id DESC LIMIT ?2",
+                              (int(include_private), limit)).fetchall()
             return [dict(r) for r in rows]
         clause = " OR ".join("(lower(text) LIKE ? ESCAPE '\\' OR lower(tags) LIKE ? ESCAPE '\\')" for _ in terms)
         params: list[Any] = []
         for t in terms:
             like = "%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             params += [like, like]
-        rows = self._exec(f"SELECT * FROM memories WHERE {clause} ORDER BY id DESC LIMIT 100",
-                          tuple(params)).fetchall()
+        rows = self._exec(f"SELECT * FROM memories WHERE ({clause}) AND (? OR private=0) "
+                          "ORDER BY id DESC LIMIT 100", tuple(params) + (int(include_private),)).fetchall()
         scored = []
         for r in rows:
             hay = (r["text"] + " " + r["tags"]).lower()
