@@ -1,0 +1,16 @@
+*.env
+.env*
+secrets*
+!core/security/secrets.py
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+node_modules/
+dist/
+build/
+target/
+*.keystore
+*.jks
+local.properties
+.gradle/
