@@ -2,7 +2,7 @@
 //! Responsibilities: launch + supervise the `jarvis-core` sidecar, tray, hotkeys,
 //! single instance, autostart, updater. All UI lives in the web frontend.
 
-use std::io::{BufRead, BufReader};
+
 use std::sync::Mutex;
 use std::time::Duration;
 

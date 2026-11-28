@@ -98,6 +98,10 @@ class InbarConnector(Connector):
             try:
                 page = await b.new_page()
                 await page.goto(CONFIG["base"] + CONFIG["login_path"])
+                try:
+                    await page.wait_for_selector("input[type=password]", timeout=10_000)
+                except Exception as e:  # playwright TimeoutError: page has no login form
+                    raise U.ConnectorError("Inbar login form not found (page layout needs verification)") from e
                 await page.fill("input[type=password]", pw)
                 await page.fill("input[type=text], input[type=email], input[type=number]", user)  # UNVERIFIED selector
                 await page.keyboard.press("Enter")
@@ -106,6 +110,10 @@ class InbarConnector(Connector):
                 if not any(m.lower() in body for m in CONFIG["success_markers"]):
                     raise U.ConnectorError("Inbar browser login not confirmed")
                 return {c["name"]: c["value"] for c in await page.context.cookies()}
+            except U.ConnectorError:
+                raise
+            except Exception as e:  # any other browser failure is a connector error, never a crash
+                raise U.ConnectorError(f"Inbar browser login failed: {type(e).__name__}") from e
             finally:
                 await b.close()
 

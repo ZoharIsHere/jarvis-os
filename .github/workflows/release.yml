@@ -63,12 +63,11 @@ jobs:
 
       - name: Build installer
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5  # v0
-        env:
-          # updater artifacts (which need the private key) are produced by the separate windows-sign job
-          TAURI_CONFIG: '{"bundle":{"createUpdaterArtifacts":false}}'
         with:
           projectPath: desktop
-          args: --bundles nsis
+          # updater artifacts (which need the private key) are produced by the separate windows-sign job;
+          # Tauri v2 ignores the TAURI_CONFIG env var, so the override is passed as a merged config file.
+          args: --bundles nsis --config src-tauri/tauri.ci-unsigned.conf.json
 
       - name: Check installer
         shell: bash
@@ -151,8 +150,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407  # v3
-
+      # Android SDK is preinstalled on ubuntu-latest (ANDROID_HOME); setup-android@v3 broke on the removed 'tools' package.
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a  # v4
 
       - name: Apply release version
