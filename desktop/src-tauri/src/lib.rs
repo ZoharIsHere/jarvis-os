@@ -2,7 +2,6 @@
 //! Responsibilities: launch + supervise the `jarvis-core` sidecar, tray, hotkeys,
 //! single instance, autostart, updater. All UI lives in the web frontend.
 
-#[allow(unused_imports)] // used only by the dev-mode stdout reader on some platforms
 use std::io::{BufRead, BufReader};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -295,37 +294,55 @@ fn run_core_once(app: &AppHandle) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Runs the bundled `jarvis-core` sidecar (release builds).
+/// Runs the bundled `jarvis-core` (release builds): a plain child process next to this exe.
+/// (The shell plugin's sidecar API failed silently on installed builds; std::process is simpler.)
 #[cfg(not(debug_assertions))]
 fn run_core_once(app: &AppHandle) -> std::io::Result<()> {
-    use tauri_plugin_shell::process::CommandEvent;
-    use tauri_plugin_shell::ShellExt;
-    let cmd = app
-        .shell()
-        .sidecar("jarvis-core")
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::NotFound, e.to_string()))?;
-    let (mut rx, _child) = cmd
-        .spawn()
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?;
-    let mut buf = String::new();
-    tauri::async_runtime::block_on(async {
-        while let Some(ev) = rx.recv().await {
-            match ev {
-                CommandEvent::Stdout(bytes) => {
-                    buf.push_str(&String::from_utf8_lossy(&bytes));
-                    while let Some(pos) = buf.find('\n') {
-                        let line: String = buf.drain(..=pos).collect();
-                        if let Some(info) = parse_ready(&line) {
-                            publish_core(app, info);
-                        }
-                    }
-                }
-                CommandEvent::Terminated(_) | CommandEvent::Error(_) => break,
-                _ => {}
+    use std::process::{Command, Stdio};
+    let dir = std::env::current_exe()?
+        .parent()
+        .map(|p| p.to_path_buf())
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "no exe dir"))?;
+    let exe = dir.join(if cfg!(windows) { "jarvis-core.exe" } else { "jarvis-core" });
+    if !exe.is_file() {
+        return Err(std::io::Error::new(std::io::ErrorKind::NotFound, format!("missing {}", exe.display())));
+    }
+    let mut cmd = Command::new(&exe);
+    cmd.current_dir(&dir)
+        .env("PYTHONUNBUFFERED", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let mut child = cmd.spawn()?;
+    if let Some(out) = child.stdout.take() {
+        for line in BufReader::new(out).lines().map_while(Result::ok) {
+            if let Some(info) = parse_ready(&line) {
+                publish_core(app, info);
             }
         }
-    });
-    Ok(())
+    }
+    let status = child.wait()?;
+    Err(std::io::Error::new(std::io::ErrorKind::Other, format!("jarvis-core exited: {status}")))
+}
+
+/// Append a line to `<app log dir>/core-launch.log` so launch failures are never invisible.
+fn log_launch(app: &AppHandle, msg: &str) {
+    if let Ok(dir) = app.path().app_log_dir() {
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("core-launch.log")) {
+            use std::io::Write;
+            let ts = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let _ = writeln!(f, "{ts} {msg}");
+        }
+    }
 }
 
 /// Restart the sidecar with backoff if it dies; the frontend reconnects on `core-ready`.
@@ -334,7 +351,9 @@ fn supervise_core(app: AppHandle) {
         let mut fails: u32 = 0;
         loop {
             let started = std::time::Instant::now();
-            let _ = run_core_once(&app);
+            if let Err(e) = run_core_once(&app) {
+                log_launch(&app, &format!("core stopped: {e}"));
+            }
             let _ = app.emit("core-exit", ());
             if started.elapsed() > Duration::from_secs(60) {
                 fails = 0;
