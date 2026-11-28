@@ -1,17 +1,62 @@
-"""Lemida (Bar-Ilan Moodle) connector via the Moodle mobile web-service API. Private."""
+"""Lemida (Bar-Ilan Moodle) connector. Private.
+
+Signin is Microsoft SSO, so the HUD opens an interactive window once and hands back only the
+`MoodleSession*` cookie (POST /setup/login/lemida {"mode":"cookie"}). Data comes from Moodle's AJAX
+service using that cookie; a pasted Security key (webservice token) remains as a fallback.
+"""
 from __future__ import annotations
 
+import html as _html
+import json
+import logging
+import re
 from datetime import datetime, timedelta
 from typing import Any
+
+import httpx
 
 from core.connectors import _util as U
 from core.connectors.base import Connector, SecretSpec, register
 from core.security.secrets import delete_secret, get_secret, set_secret
 from core.tools.registry import Tier, tool
 
+log = logging.getLogger("jarvis.lemida")
+
 BASE = "https://lemida.biu.ac.il"
-TOKEN_KEY = "LEMIDA_TOKEN"
-PASTE_KEY = "LEMIDA_TOKEN_PASTE"
+HOST = "lemida.biu.ac.il"
+LOGIN_URL = BASE + "/login/index.php"
+TOKEN_KEY = "LEMIDA_TOKEN"          # legacy webservice token (kept readable for old installs)
+PASTE_KEY = "LEMIDA_TOKEN_PASTE"    # fallback: Security key pasted by the user
+SESSION_KEY = "LEMIDA_SESSION"      # "MoodleSession<suffix>=<value>" cookie from the SSO window
+KEEPALIVE_MINUTES = 10
+WINDOW_START_H, WINDOW_END_H = 7, 1   # keep-alive runs 07:00 -> 01:00 local
+
+_COOKIE_RE = re.compile(r"^MoodleSession[A-Za-z0-9_]*=[^;\s,]{8,512}$")
+_SESSKEY_RES = (re.compile(r'"sesskey"\s*:\s*"([A-Za-z0-9]{6,32})"'),
+                re.compile(r'name="sesskey"\s+value="([A-Za-z0-9]{6,32})"'),
+                re.compile(r'[?&]sesskey=([A-Za-z0-9]{6,32})'))
+_EXPIRED_CODES = {"servicerequireslogin", "requireloginerror", "invalidsesskey", "sessiontimedout", "notloggedin"}
+
+
+class SessionExpired(U.ConnectorError):
+    """The Lemida web session is gone (redirected to login / servicerequireslogin)."""
+
+
+def in_keepalive_window(dt: datetime) -> bool:
+    """True between 07:00 and 01:00 local time (the quiet 01:00-07:00 gap is skipped)."""
+    return dt.hour >= WINDOW_START_H or dt.hour < WINDOW_END_H
+
+
+def parse_sesskey(page: str) -> str | None:
+    for rx in _SESSKEY_RES:
+        m = rx.search(page or "")
+        if m:
+            return m.group(1)
+    return None
+
+
+def _strip(t: str) -> str:
+    return U.clip(_html.unescape(re.sub(r"<[^>]+>", " ", t)), 120)
 
 
 class LemidaConnector(Connector):
@@ -20,44 +65,133 @@ class LemidaConnector(Connector):
     private = True
     refresh_minutes = 60
     secrets = [
-        SecretSpec(name=TOKEN_KEY, label="Lemida username + password (only a Moodle token is stored)",
-                   help_url=BASE + "/login/index.php", kind="login"),
+        SecretSpec(name=SESSION_KEY, required=False, kind="sso",
+                   label="Sign in with Bar-Ilan (Microsoft) once; only the Lemida session cookie is kept",
+                   help_url=LOGIN_URL),
         SecretSpec(name=PASTE_KEY, required=False,
-                   label="Only if login above fails (SSO): Moodle → Preferences → Security keys → "
+                   label="Optional fallback: Moodle -> Preferences -> Security keys -> "
                          "copy the 'Moodle mobile web service' key",
                    help_url=BASE + "/user/managetoken.php"),
     ]
 
     def __init__(self) -> None:
         self._userid: int | None = None
+        self._sesskey: str | None = None
+        self._expired = False
+        self._notified = False
 
+    # ---------------------------------------------------------------- login
     @staticmethod
     def token() -> str | None:
-        return get_secret(TOKEN_KEY) or get_secret(PASTE_KEY)
+        return get_secret(PASTE_KEY) or get_secret(TOKEN_KEY)
 
-    async def login(self, **fields: Any) -> None:
-        user, pw = fields.get("username"), fields.get("password")
-        if not user or not pw:
-            raise U.ConnectorError("username and password required")
+    @staticmethod
+    def session_cookie() -> str | None:
+        return get_secret(SESSION_KEY)
+
+    async def login(self, **fields: Any) -> dict[str, Any] | None:
+        mode = fields.get("mode")
+        if mode == "sso":
+            return {"open_window": LOGIN_URL}
+        if mode == "cookie":
+            cookie = _clean_cookie(fields.get("cookie"))
+            await self._verify_cookie(cookie)
+            set_secret(SESSION_KEY, cookie)
+            self._reset_state()
+            return None
+        raise U.ConnectorError('unknown login mode (expected "sso" or "cookie")')
+
+    def _reset_state(self) -> None:
+        self._userid = self._sesskey = None
+        self._expired = self._notified = False
+
+    async def _verify_cookie(self, cookie: str) -> None:
         try:
-            async with U.client() as c:
-                r = await c.post(f"{BASE}/login/token.php",
-                                 data={"username": user, "password": pw, "service": "moodle_mobile_app"})
-            data = r.json()
-        except Exception as e:  # noqa: BLE001
+            async with U.client(headers={"Cookie": cookie}) as c:
+                await self._fetch_sesskey(c)
+        except SessionExpired as e:
+            raise U.ConnectorError("Lemida did not accept the session cookie; sign in again") from e
+        except httpx.HTTPError as e:
             raise U.ConnectorError(f"Could not reach Lemida: {U.describe_http_error(e)}") from e
-        if data.get("token"):
-            set_secret(TOKEN_KEY, data["token"])
-            self._userid = None
-            return
-        code = data.get("errorcode", "")
-        if code == "invalidlogin":
-            raise U.ConnectorError("Lemida rejected the username/password")
-        raise U.ConnectorError(
-            "Lemida does not allow password token login (SSO or web service disabled: "
-            f"{U.clip(data.get('error') or code, 100)}). Open Lemida → Preferences → Security keys "
-            "and paste the 'Moodle mobile web service' key into the LEMIDA_TOKEN_PASTE field.")
 
+    # ------------------------------------------------------- session plumbing
+    async def _fetch_sesskey(self, c: httpx.AsyncClient) -> str:
+        r = await c.get(f"{BASE}/my/")
+        r.raise_for_status()
+        if "/login/" in r.url.path:
+            raise SessionExpired("Lemida session expired")
+        key = parse_sesskey(r.text)
+        if not key:
+            raise SessionExpired("Lemida page had no sesskey (not signed in?)")
+        self._persist_rotation(c)
+        return key
+
+    def _session_client(self) -> httpx.AsyncClient:
+        cookie = self.session_cookie()
+        if not cookie:
+            raise SessionExpired("Lemida not linked") if self._expired else U.ConnectorError("Lemida not linked")
+        return U.client(headers={"Cookie": cookie})
+
+    def _persist_rotation(self, c: httpx.AsyncClient) -> None:
+        """If Moodle rotated the MoodleSession cookie, store the new value (never logged)."""
+        old = self.session_cookie() or ""
+        oldname = old.split("=", 1)[0]
+        for ck in c.cookies.jar:
+            if ck.name.startswith("MoodleSession") and ck.name == oldname and ck.value \
+                    and f"{ck.name}={ck.value}" != old and _COOKIE_RE.match(f"{ck.name}={ck.value}"):
+                set_secret(SESSION_KEY, f"{ck.name}={ck.value}")
+
+    def _mark_expired(self) -> None:
+        self._expired = True
+        self._sesskey = None
+        delete_secret(SESSION_KEY)
+
+    async def _ajax(self, method: str, **args: Any) -> Any:
+        """Call one Moodle AJAX service method with the session cookie (sesskey fetched from /my/)."""
+        async with self._session_client() as c:
+            for attempt in (0, 1):
+                if not self._sesskey:
+                    try:
+                        self._sesskey = await self._fetch_sesskey(c)
+                    except SessionExpired:
+                        self._mark_expired()
+                        raise
+                r = await c.post(f"{BASE}/lib/ajax/service.php",
+                                 params={"sesskey": self._sesskey, "info": method},
+                                 json=[{"index": 0, "methodname": method, "args": args}])
+                if "/login/" in r.url.path:
+                    self._mark_expired()
+                    raise SessionExpired("Lemida session expired")
+                r.raise_for_status()
+                try:
+                    body = r.json()
+                except ValueError as e:
+                    raise U.ConnectorError("Lemida returned a non-JSON AJAX reply") from e
+                item = body[0] if isinstance(body, list) and body else body
+                if isinstance(item, dict) and item.get("error"):
+                    exc = item.get("exception") or {}
+                    code = str(exc.get("errorcode") or "")
+                    if code == "invalidsesskey" and attempt == 0:
+                        self._sesskey = None
+                        continue
+                    if code in _EXPIRED_CODES:
+                        self._mark_expired()
+                        raise SessionExpired("Lemida session expired")
+                    raise U.ConnectorError(f"Lemida: {U.clip(exc.get('message') or code or 'AJAX error', 120)}")
+                self._persist_rotation(c)
+                return item.get("data") if isinstance(item, dict) else item
+        raise U.ConnectorError("Lemida AJAX failed")
+
+    async def _page(self, path: str) -> str:
+        async with self._session_client() as c:
+            r = await c.get(BASE + path)
+            if "/login/" in r.url.path:
+                self._mark_expired()
+                raise SessionExpired("Lemida session expired")
+            r.raise_for_status()
+            return r.text
+
+    # ------------------------------------------------------- webservice (token)
     async def _ws(self, fn: str, **params: Any) -> Any:
         tok = self.token()
         if not tok:
@@ -74,23 +208,43 @@ class LemidaConnector(Connector):
             raise U.ConnectorError(f"Lemida: {U.clip(data.get('message') or data.get('errorcode'), 120)}")
         return data
 
+    def _use_session(self) -> bool:
+        return not self.token() and bool(self.session_cookie())
+
     async def userid(self) -> int:
         if self._userid is None:
             self._userid = int((await self._ws("core_webservice_get_site_info"))["userid"])
         return self._userid
 
+    # ------------------------------------------------------------------ data
     async def courses(self) -> list[dict[str, Any]]:
-        cs = await self._ws("core_enrol_get_users_courses", userid=await self.userid())
-        return [{"id": c.get("id"), "name": U.clip(c.get("fullname"), 90), "short": c.get("shortname"),
-                 "progress": c.get("progress")} for c in cs]
+        if not self._use_session():
+            cs = await self._ws("core_enrol_get_users_courses", userid=await self.userid())
+            return [{"id": c.get("id"), "name": U.clip(c.get("fullname"), 90), "short": c.get("shortname"),
+                     "progress": c.get("progress")} for c in cs]
+        try:
+            data = await self._ajax("core_course_get_enrolled_courses_by_timeline_classification",
+                                    offset=0, limit=0, classification="all", sort="fullname",
+                                    customfieldname="", customfieldvalue="")
+            return [{"id": c.get("id"), "name": U.clip(c.get("fullname"), 90), "short": c.get("shortname"),
+                     "progress": c.get("progress")} for c in (data or {}).get("courses", [])]
+        except SessionExpired:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log.info("lemida course AJAX failed (%s); parsing HTML", U.describe_http_error(e))
+            return parse_courses_html(await self._page("/my/courses.php"))
 
     async def deadlines(self, days: int = 30) -> list[dict[str, Any]]:
         n = U.now()
-        res = await self._ws("core_calendar_get_action_events_by_timesort",
-                             timesortfrom=int((n - timedelta(days=1)).timestamp()),
-                             timesortto=int((n + timedelta(days=days)).timestamp()), limitnum=50)
+        frm, to = int((n - timedelta(days=1)).timestamp()), int((n + timedelta(days=days)).timestamp())
+        if self._use_session():
+            res = await self._ajax("core_calendar_get_action_events_by_timesort", limitnum=50,
+                                   timesortfrom=frm, timesortto=to, limittononsuspendedevents=True)
+        else:
+            res = await self._ws("core_calendar_get_action_events_by_timesort",
+                                 timesortfrom=frm, timesortto=to, limitnum=50)
         out = []
-        for e in res.get("events", []):
+        for e in (res or {}).get("events", []):
             ts = e.get("timesort") or e.get("timestart")
             due = datetime.fromtimestamp(ts, U.TZ) if ts else None
             out.append({"name": U.clip(e.get("name"), 120), "course": U.clip((e.get("course") or {}).get("fullname"), 80),
@@ -100,6 +254,8 @@ class LemidaConnector(Connector):
         return out
 
     async def grades(self) -> list[dict[str, Any]]:
+        if self._use_session():
+            return parse_grades_html(await self._page("/grade/report/overview/index.php"))
         res = await self._ws("gradereport_overview_get_course_grades", userid=await self.userid())
         names = {c["id"]: c["name"] for c in await self.courses()}
         out = []
@@ -111,10 +267,59 @@ class LemidaConnector(Connector):
                         "grade": raw, "display": g.get("grade"), "scale": "0-100 (as reported by Lemida)"})
         return out
 
+    # ------------------------------------------------------------ keep-alive
+    async def keepalive(self, now: datetime | None = None) -> dict[str, Any]:
+        """Called every KEEPALIVE_MINUTES by the core scheduler. Never raises.
+
+        Returns {"state": ..., "notify"?: toast-payload}; "notify" appears at most once per expiry.
+        """
+        now = now or U.now()
+        if not in_keepalive_window(now):
+            return {"state": "skipped"}
+        if not self._expired:
+            if not self.session_cookie() or self.token():
+                return {"state": "nosession"}
+            try:
+                await self._touch()
+                return {"state": "ok"}
+            except SessionExpired:
+                pass
+            except Exception as e:  # noqa: BLE001  transient (network/5xx): not an expiry, no toast
+                log.info("lemida keep-alive failed: %s", U.describe_http_error(e))
+                return {"state": "error"}
+        if self._notified:
+            return {"state": "expired"}
+        self._notified = True
+        return {"state": "expired", "notify": {
+            "level": "warn", "text": "Lemida session expired, sir \u2014 click to re-link",
+            "action": {"type": "sso", "connector": self.id}}}
+
+    async def _touch(self) -> None:
+        try:
+            await self._ajax("core_session_touch")
+        except SessionExpired:
+            raise
+        except U.ConnectorError as e:
+            if "nosuchfunction" in str(e).lower() or "unknown" in str(e).lower():
+                await self._ajax("core_session_time_remaining")
+            else:
+                raise
+
+    # ---------------------------------------------------------------- health
     async def health(self) -> tuple[bool, str | None]:
         try:
-            await self.userid()
+            if self.token():
+                await self.userid()
+                return True, None
+            if not self.session_cookie():
+                return False, "Lemida session expired - re-link" if self._expired else "Not linked yet"
+            if not self._sesskey:
+                async with self._session_client() as c:
+                    self._sesskey = await self._fetch_sesskey(c)
             return True, None
+        except SessionExpired:
+            self._mark_expired()
+            return False, "Lemida session expired - re-link"
         except Exception as e:  # noqa: BLE001
             return False, U.describe_http_error(e)
 
@@ -126,6 +331,37 @@ class LemidaConnector(Connector):
             except Exception as e:  # noqa: BLE001
                 snap[f"{key}_error"] = U.describe_http_error(e)
         return snap
+
+
+def _clean_cookie(raw: Any) -> str:
+    """Accept 'MoodleSessionX=val' (optionally several joined by '; '); keep only MoodleSession* pairs."""
+    pairs = [p.strip() for p in str(raw or "").split(";") if p.strip()]
+    good = [p for p in pairs if _COOKIE_RE.match(p)]
+    if not good:
+        raise U.ConnectorError("no MoodleSession cookie supplied")
+    return good[0]
+
+
+def parse_courses_html(page: str) -> list[dict[str, Any]]:
+    seen: dict[int, dict[str, Any]] = {}
+    for m in re.finditer(r'<a[^>]+href="[^"]*/course/view\.php\?id=(\d+)[^"]*"[^>]*>(.*?)</a>', page or "", re.S):
+        cid, name = int(m.group(1)), _strip(m.group(2))
+        if name and cid not in seen:
+            seen[cid] = {"id": cid, "name": name, "short": None, "progress": None}
+    return list(seen.values())
+
+
+def parse_grades_html(page: str) -> list[dict[str, Any]]:
+    out = []
+    for row in re.findall(r"<tr[^>]*>(.*?)</tr>", page or "", re.S):
+        link = re.search(r'<a[^>]+href="[^"]*(?:/course/view|/grade/report/user/index)\.php\?id=(\d+)[^"]*"[^>]*>(.*?)</a>', row, re.S)
+        cells = [_strip(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+        if not link or not cells:
+            continue
+        val = U.to_float(cells[-1].replace(",", "."))
+        out.append({"course": _strip(link.group(2)), "grade": val, "display": cells[-1],
+                    "scale": "0-100 (as reported by Lemida)"})
+    return out
 
 
 lemida = register(LemidaConnector())

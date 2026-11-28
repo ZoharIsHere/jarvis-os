@@ -1,0 +1,3 @@
+{ "name": "lemida-keepalive-tools", "private": true, "type": "module",
+  "scripts": { "icons": "node make-icons.mjs" },
+  "devDependencies": { "@resvg/resvg-js": "^2.6.2" } }

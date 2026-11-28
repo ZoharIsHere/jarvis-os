@@ -74,3 +74,16 @@ From HUD
 - DONE 5 login forms: /setup/status connectors carry kind:"login" and fields (mashov: semel/year/username/password); HUD no longer shows paste boxes for login-kind secrets.
 - DONE 6 Tauri: bundle.resources maps binaries/_internal into the install dir; createUpdaterArtifacts already true. `__TAURI_PUBKEY__` is still injected by CI.
 - DONE panels: show_panels description carries the docs/PANELS.md data schemas; persona.md points to it.
+
+
+---
+## CONNECTORS (Lemida SSO) - additive, implemented
+1. `SecretSpec.kind` gains the value `"sso"`: interactive browser sign-in. `POST /setup/login/{id}` accepts `{"mode":"sso"}` and
+   the connector's `login()` may now return a dict; `{"open_window": url}` is merged into the JSON reply. The Tauri shell
+   command `open_sso_window(url, connector_id)` opens a dedicated webview, harvests only the connector's session cookie
+   (Rust cookie API, HttpOnly included) and POSTs `{"mode":"cookie","cookie":"..."}` to the same endpoint itself.
+   `/setup/status` connector rows carry `kind:"sso"`; `/setup/secret` refuses sso-kind secret names (they only come via login).
+2. Optional connector method `async keepalive() -> dict` is called every 10 min by `core/app/scheduler.py` (independent of the
+   idle window; the connector applies its own time window). A returned `{"notify": <toast payload>}` is published as a `toast`.
+   Toast payloads may carry `action: {"type":"sso","connector":id}`; the HUD makes such toasts clickable (opens the SSO window).
+3. HUD: `sso-result {connector, ok}` Tauri event after the window finishes; the setup wizard shows "Sign in with Microsoft" for sso connectors.

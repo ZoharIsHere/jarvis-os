@@ -7,6 +7,7 @@ Source repo: `ZoharIsHere/jarvis-os` (private). Binaries only: `ZoharIsHere/jarv
 | File | Trigger | Jobs |
 |---|---|---|
 | `.github/workflows/ci.yml` | every push and pull request | `core` (Python 3.11, pytest), `desktop` (npm build), `android` (`testDebugUnitTest`), `secret-scan` (gitleaks, fails on findings) |
+| `.github/workflows/bootstrap.yml` | manual, and push to `main` until bootstrapped | generates signing keys, stores repo secrets, ensures releases repo, tags `v0.1.0` |
 | `.github/workflows/release.yml` | tag `v*` | `windows` (PyInstaller, Tauri NSIS, signed), `android` (signed APK), `publish` (public release + `latest.json`) |
 
 Local equivalents of the Python steps:
@@ -17,42 +18,17 @@ python scripts/ci_requirements.py --full --out build/full-requirements.txt
 python -m pytest tests/ -q
 ```
 
-## GitHub secrets
+## Owner setup
 
-Settings → Secrets and variables → Actions, in `ZoharIsHere/jarvis-os`.
+1. Open github.com/settings/personal-access-tokens/new (fine-grained token); Resource owner `ZoharIsHere`, expiration 1 year.
+2. Repository access: only `jarvis-os` and `jarvis-os-releases` (create `jarvis-os-releases` as an empty public repo first if it does not exist).
+3. Permissions: Contents read/write, Secrets read/write, Actions read/write, Metadata read.
+4. Generate the token and paste it at github.com/ZoharIsHere/jarvis-os/settings/secrets/actions/new as `RELEASES_TOKEN`.
+5. Actions, then "Bootstrap release secrets", then Run workflow (it also runs on push to `main` while the signing key is absent).
+6. Done: it generates the Tauri and Android signing keys, stores all secrets, and pushes `v0.1.0` so the first installer builds.
 
-| Secret | Used by | Source |
-|---|---|---|
-| `TAURI_SIGNING_PRIVATE_KEY` | Windows build (signs the installer) | `gen_keys.py` |
-| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Windows build | `gen_keys.py` |
-| `TAURI_SIGNING_PUBLIC_KEY` | injected into `tauri.conf.json` | `gen_keys.py` |
-| `ANDROID_KEYSTORE_B64` | Android signing (base64 of the keystore) | `gen_keys.py` |
-| `ANDROID_KEYSTORE_PASSWORD` | Android signing | `gen_keys.py` |
-| `ANDROID_KEY_ALIAS` | Android signing | `gen_keys.py` |
-| `ANDROID_KEY_PASSWORD` | Android signing | `gen_keys.py` |
-| `RELEASES_TOKEN` | publishing to the releases repo | create by hand (below) |
-
-`GITHUB_TOKEN` is automatic. Gitleaks needs no license on a personal account.
-
-`RELEASES_TOKEN`: fine-grained personal access token, resource owner `ZoharIsHere`,
-repository access **only** `jarvis-os-releases`, permission *Contents: Read and write*.
-
-## Generate signing keys (once)
-
-Needs Node.js 20+ and a JDK 17 (`keytool`) on `PATH`.
-
-```bash
-python scripts/gen_keys.py                 # both sets
-python scripts/gen_keys.py --skip-android  # Tauri only
-```
-
-The script prints each `NAME=value` line once. Paste every value straight into the GitHub
-secret form; do not redirect output to a file inside the repository. Store the same values
-in a password manager. Keys are generated in a temp folder that is deleted on exit.
-
-Warning: the Tauri key must never change. Installed copies trust only the public key they
-shipped with, so a new key means existing installs can no longer auto-update. The Android
-keystore must not change either, or Android refuses to install updates over the old app.
+`.github/workflows/bootstrap.yml` skips itself once `TAURI_SIGNING_PRIVATE_KEY` exists. Never rerun it with
+`force`: a new Tauri key stops existing installs from auto-updating. `scripts/gen_keys.py` remains as a manual fallback.
 
 ## Versioning and release
 

@@ -15,7 +15,7 @@ import { Convo } from "./convo";
 import { DEFAULTS, MODES, MODE_LABEL } from "./layouts";
 import { ConfirmQueue } from "./views/confirm";
 import { playBoot } from "./views/boot";
-import { fetchSetup, needsSetup, openSetup } from "./views/setup";
+import { fetchSetup, needsSetup, openSetup, startSso } from "./views/setup";
 import { openPair } from "./views/pair";
 import { openSettings, loadSettings, saveSettings, applyLocal, type Settings } from "./views/settings";
 import { press } from "./ui";
@@ -70,11 +70,15 @@ async function tauriInvoke(cmd: string, args?: Record<string, unknown>) {
 }
 const showWindow = () => { tauriInvoke("show_window"); };
 
-function toast(level: string, text: string) {
+function toast(level: string, text: string, action?: { type: "sso"; connector: string }) {
   const t = h("div", { class: `toast ${level}` }, h("span", { class: "mono", text: level.toUpperCase() }), h("span", { dir: "auto", text }));
+  if (action?.type === "sso") {
+    t.style.cursor = "pointer"; t.setAttribute("role", "button");
+    t.addEventListener("click", () => { t.remove(); showWindow(); startSso(action.connector); });
+  }
   toasts.append(t);
   while (toasts.children.length > 4) toasts.firstElementChild?.remove();
-  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 400); }, 5200);
+  setTimeout(() => { t.classList.add("out"); setTimeout(() => t.remove(), 400); }, action ? 30000 : 5200);
 }
 
 function setState(st: HudState) {
@@ -153,7 +157,7 @@ core.on("assistant.delta", (d) => convo.delta((d as any).text ?? ""));
 core.on("assistant.done", (d) => convo.done((d as any).text ?? ""));
 core.on("ui.layout", (l) => { stage.setLayout(l); const m = (l as any).mode; modeBtns.forEach((b, k) => b.setAttribute("aria-current", String(k === m))); });
 core.on("confirm.request", (r) => confirms.push(r));
-core.on("toast", (t) => toast(t.level || "info", t.text));
+core.on("toast", (t) => toast(t.level || "info", t.text, t.action));
 core.on("transcript", (t) => { convo.transcript(t.text, t.final); if (t.final && t.text) convo.userLine(t.text); });
 core.on("gesture", (g) => {
   stage.gesture(g);

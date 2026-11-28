@@ -8,13 +8,30 @@ export async function openExternal(url: string) {
   else window.open(url, "_blank", "noopener,noreferrer");
 }
 
+/** Interactive SSO sign-in: core names the page, the Tauri shell opens a window, harvests only the session
+ *  cookie and posts it to core itself (the cookie never passes through this frontend). */
+export async function startSso(connectorId: string): Promise<boolean> {
+  const r = await core.api<{ open_window?: string }>(`/setup/login/${encodeURIComponent(connectorId)}`, { method: "POST", body: { mode: "sso" } });
+  const url = r.ok ? r.data?.open_window : undefined;
+  if (!url) return false;
+  if (!isTauri()) { await openExternal(url); return true; }
+  const { invoke } = await import("@tauri-apps/api/core");
+  try { await invoke("open_sso_window", { url, connectorId }); return true; } catch { return false; }
+}
+
+export async function listenSso(fn: (d: { connector: string; ok: boolean }) => void): Promise<() => void> {
+  if (!isTauri()) return () => {};
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<{ connector: string; ok: boolean }>("sso-result", (e) => fn(e.payload));
+}
+
 export async function fetchSetup(): Promise<SetupStatus | null> {
   const r = await core.api<SetupStatus>("/setup/status");
   return r.ok && r.data ? r.data : null;
 }
 
 export function needsSetup(st: SetupStatus | null): boolean {
-  return !!st && st.secrets.some((x) => x.kind !== "login" && x.required && !x.set);
+  return !!st && st.secrets.some((x) => x.kind !== "login" && x.kind !== "sso" && x.required && !x.set);
 }
 
 type Step = { kind: "secret"; s: SecretStatus } | { kind: "conn"; c: ConnectorStatus };
@@ -24,7 +41,7 @@ export function openSetup(root: HTMLElement, st: SetupStatus, onClose: () => voi
   const sheet = h("div", { class: "sheet setup" });
   const steps: Step[] = [
     // login-kind secrets are filled through their connector's sign-in form below, never pasted
-    ...st.secrets.filter((x) => x.kind !== "login").sort((a, b) => Number(b.required) - Number(a.required)).map((s): Step => ({ kind: "secret", s })),
+    ...st.secrets.filter((x) => x.kind !== "login" && x.kind !== "sso").sort((a, b) => Number(b.required) - Number(a.required)).map((s): Step => ({ kind: "secret", s })),
     ...st.connectors.map((c): Step => ({ kind: "conn", c })),
   ];
   let idx = Math.max(0, steps.findIndex((x) => x.kind === "secret" && x.s.required && !x.s.set));
@@ -51,7 +68,7 @@ export function openSetup(root: HTMLElement, st: SetupStatus, onClose: () => voi
   };
 
   const nextUnset = () => {
-    const n = steps.findIndex((x, i) => i > idx && ((x.kind === "secret" && !x.s.set && x.s.required) || (x.kind === "conn" && !x.c.ok && x.c.kind === "login")));
+    const n = steps.findIndex((x, i) => i > idx && ((x.kind === "secret" && !x.s.set && x.s.required) || (x.kind === "conn" && !x.c.ok && (x.c.kind === "login" || x.c.kind === "sso"))));
     return n;
   };
 
@@ -90,6 +107,23 @@ export function openSetup(root: HTMLElement, st: SetupStatus, onClose: () => voi
   const drawConn = (c: ConnectorStatus) => {
     pane.append(h("h3", { dir: "auto", text: c.name }),
       h("p", { text: c.ok ? "Connected and responding." : c.error ? `Not connected: ${c.error}` : "Not connected yet." }));
+    if (c.kind === "sso") {
+      const msg = h("div", { class: "okmsg" });
+      const go = h("button", { class: "btn go", text: c.ok ? "Re-link with Microsoft" : "Sign in with Microsoft" }); press(go);
+      go.onclick = async () => {
+        msg.className = "mono"; msg.textContent = "Opening sign-in window…";
+        const ok = await startSso(c.id);
+        if (!ok) { msg.className = "errmsg"; msg.textContent = "Could not open the sign-in window"; return; }
+        msg.textContent = "Finish signing in; the window closes by itself";
+        const off = (await listenSso((d) => {
+          if (d.connector !== c.id) return;
+          if (d.ok) { c.ok = true; c.error = null; msg.className = "okmsg"; msg.textContent = "Linked · session cookie sealed"; drawNav(); }
+          else { msg.className = "errmsg"; msg.textContent = "Lemida refused the session; try again"; }
+          off();
+        }));
+      };
+      pane.append(h("div", { class: "acts" }, go, msg));
+    }
     if (c.kind === "login") {
       const fields = c.fields?.length ? c.fields : [{ name: "username", label: "Username" }, { name: "password", label: "Password", secret: true }];
       const inputs = fields.map((f) => h("input", { type: f.secret || f.name === "password" ? "password" : "text", placeholder: f.label, autocomplete: "off", spellcheck: "false", name: f.name, "aria-label": f.label }));

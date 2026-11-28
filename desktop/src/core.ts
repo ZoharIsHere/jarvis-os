@@ -25,7 +25,7 @@ type Events = {
   "assistant.done": { text: string };
   "ui.layout": Layout;
   "confirm.request": ConfirmReq;
-  toast: { level: string; text: string };
+  toast: { level: string; text: string; action?: { type: "sso"; connector: string } };
   gesture: { name: string; confidence: number };
   transcript: { text: string; final: boolean };
   settings: Record<string, any>;

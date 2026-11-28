@@ -1,0 +1,26 @@
+:root { --void:#03070a; --c:#7fe9ff; --c-hi:#d3f7ff; --amber:#ffb547; --red:#ff4d5e; --line:rgba(127,233,255,.22); --dim:rgba(127,233,255,.55); }
+* { box-sizing: border-box; }
+body { margin:0; width:260px; padding:18px 18px 14px; background:var(--void); color:var(--c);
+  font:500 13px "Rajdhani","Chakra Petch","Segoe UI",sans-serif; letter-spacing:.04em; text-align:center;
+  background-image:radial-gradient(circle at 50% 0,rgba(127,233,255,.08),transparent 60%); }
+.reactor { width:84px; height:84px; fill:none; stroke:var(--c); stroke-width:.8; }
+.r { opacity:.85; transform-origin:center; }
+.r1 { stroke-dasharray:3 5; animation:spin 40s linear infinite; }
+.r2 { stroke-dasharray:30 6 2 6; animation:spin 24s linear infinite reverse; }
+.r3 { opacity:.5; }
+.core { fill:var(--c); stroke:none; opacity:.9; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.tag { margin-top:6px; font-size:10px; letter-spacing:.28em; color:var(--dim); }
+.state { margin-top:8px; font-size:17px; font-weight:600; color:var(--c-hi); letter-spacing:.08em; text-transform:uppercase; }
+.next { min-height:18px; margin-top:2px; font-family:"JetBrains Mono",Consolas,monospace; font-size:11px; color:var(--dim); }
+body.expired { --c:var(--red); --c-hi:#ffd0d4; --dim:rgba(255,77,94,.7); --line:rgba(255,77,94,.3); }
+body.off, body.sleeping, body.offline { --c:var(--amber); --c-hi:#ffe2b3; --dim:rgba(255,181,71,.7); --line:rgba(255,181,71,.3); }
+.row { display:flex; align-items:center; justify-content:space-between; margin-top:14px; padding:9px 0 0;
+  border-top:1px solid var(--line); cursor:pointer; text-transform:uppercase; letter-spacing:.14em; font-size:11px; }
+.row input { position:absolute; opacity:0; }
+.sw { width:34px; height:14px; border:1px solid var(--c); border-radius:0; position:relative; transition:border-color .2s; }
+.sw::after { content:""; position:absolute; top:2px; left:2px; width:8px; height:8px; background:var(--dim); transition:transform .2s,background .2s; }
+input:checked + .sw::after { transform:translateX(20px); background:var(--c); }
+input:focus-visible + .sw { outline:1px solid var(--c-hi); outline-offset:2px; }
+.foot { margin-top:10px; font-size:9px; letter-spacing:.14em; color:var(--dim); text-transform:uppercase; }
+@media (prefers-reduced-motion: reduce) { .r { animation:none !important; } }

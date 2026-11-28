@@ -249,7 +249,9 @@ class Core:
                 ok, err = False, f"{type(exc).__name__}: {exc}"
             row: dict[str, Any] = {"id": c.id, "name": c.name or c.id, "ok": bool(ok),
                                    "error": redact(err) if err else None}
-            if any(s.kind == "login" for s in c.secrets):
+            if any(s.kind == "sso" for s in c.secrets):
+                row["kind"] = "sso"
+            elif any(s.kind == "login" for s in c.secrets):
                 row["kind"] = "login"
                 row["fields"] = getattr(c, "login_fields", None) or [
                     {"name": "username", "label": "Username"},
@@ -337,8 +339,8 @@ def create_app(token: str, *, db: Database | None = None, bus: Bus | None = None
 
     @app.post("/setup/secret", dependencies=[Depends(require_token)])
     async def setup_secret(body: SecretIn) -> dict[str, Any]:
-        if body.name not in {s.name for s in core.secret_specs()}:
-            raise HTTPException(status_code=400, detail="unknown secret name")
+        if body.name not in {s.name for s in core.secret_specs() if s.kind != "sso"}:
+            raise HTTPException(status_code=400, detail="unknown secret name")  # sso secrets go through /setup/login
         try:
             secret_store.set_secret(body.name, body.value.strip())
         except Exception as exc:
@@ -352,18 +354,21 @@ def create_app(token: str, *, db: Database | None = None, bus: Bus | None = None
         conn = CONNECTORS.get(connector_id)
         if conn is None:
             raise HTTPException(status_code=404, detail="unknown connector")
-        if not any(s.kind == "login" for s in conn.secrets):
+        if not any(s.kind in ("login", "sso") for s in conn.secrets):
             raise HTTPException(status_code=400, detail="connector does not use login")
+        extra: dict[str, Any] = {}
         try:
-            await conn.login(**{str(k): v for k, v in fields.items()})
+            res = await conn.login(**{str(k): v for k, v in fields.items()})
         except Exception as exc:
             msg = f"{type(exc).__name__}: {exc}"
             for v in fields.values():  # scrub submitted values (passwords) from the message
                 if isinstance(v, str) and len(v) >= 3:
                     msg = msg.replace(v, "***")
             return JSONResponse({"ok": False, "error": redact(msg)[:300]}, status_code=400)
+        if isinstance(res, dict):
+            extra = {k: v for k, v in res.items() if k == "open_window"}
         core._health = None
-        return JSONResponse({"ok": True})
+        return JSONResponse({"ok": True, **extra})
 
     @app.post("/chat", dependencies=[Depends(require_token)])
     async def chat(body: ChatIn) -> dict[str, Any]:

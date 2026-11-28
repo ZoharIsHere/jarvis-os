@@ -151,9 +151,29 @@ jobs:
           path: release-out/*.apk
           if-no-files-found: error
 
+  extension:
+    name: Lemida keep-alive extension zip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Zip extension (manifest at zip root)
+        run: |
+          set -euo pipefail
+          python3 -c "import json; json.load(open('extension/lemida-keepalive/manifest.json'))"
+          mkdir -p ext-out
+          (cd extension/lemida-keepalive && zip -r -X "$GITHUB_WORKSPACE/ext-out/jarvis-lemida-keepalive.zip" \
+            manifest.json background.js popup.html popup.css popup.js icons README.md)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-extension
+          path: ext-out/jarvis-lemida-keepalive.zip
+          if-no-files-found: error
+
   publish:
     name: Publish to releases repo
-    needs: [windows, android]
+    needs: [windows, android, extension]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -180,6 +200,7 @@ jobs:
           cp "${installers[0]}" "dist/jarvis-os-${VERSION}-windows-x64-setup.exe"
           cp "${installers[0]}.sig" "dist/jarvis-os-${VERSION}-windows-x64-setup.exe.sig"
           cp incoming/android-*.apk "dist/jarvis-os-${VERSION}-android.apk"
+          cp incoming/jarvis-lemida-keepalive.zip dist/jarvis-lemida-keepalive.zip
           python scripts/make_latest_json.py \
             --version "$VERSION" \
             --installer "dist/jarvis-os-${VERSION}-windows-x64-setup.exe" \
@@ -199,6 +220,7 @@ jobs:
             dist/jarvis-os-*-windows-x64-setup.exe
             dist/jarvis-os-*-windows-x64-setup.exe.sig
             dist/jarvis-os-*-android.apk
+            dist/jarvis-lemida-keepalive.zip
             dist/latest.json
           )
           if gh release view "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" >/dev/null 2>&1; then

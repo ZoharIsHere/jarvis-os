@@ -105,6 +105,98 @@ fn quit_app(app: AppHandle) {
 
 struct TrayArm(MenuItem<tauri::Wry>);
 
+// ---------------------------------------------------------------- SSO sign-in window
+
+/// Connector id -> (host whose session cookie we harvest, cookie-name prefix, landing path prefixes
+/// that prove the sign-in finished). Only listed connectors can open an SSO window.
+fn sso_target(connector_id: &str) -> Option<(&'static str, &'static str, &'static [&'static str])> {
+    match connector_id {
+        "lemida" => Some(("lemida.biu.ac.il", "MoodleSession", &["/my/", "/course/"])),
+        _ => None,
+    }
+}
+
+/// Minimal loopback HTTP/1.1 POST to the core (no extra dependency). The cookie never reaches the HUD JS.
+fn post_to_core(info: &CoreInfo, path: &str, body: &str) -> Result<bool, String> {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", info.port)).map_err(|e| e.to_string())?;
+    s.set_read_timeout(Some(Duration::from_secs(20))).ok();
+    let req = format!(
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nX-Jarvis-Token: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        info.port, info.token, body.len()
+    );
+    s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    let mut resp = String::new();
+    s.read_to_string(&mut resp).map_err(|e| e.to_string())?;
+    Ok(resp.starts_with("HTTP/1.1 200") || resp.starts_with("HTTP/1.0 200"))
+}
+
+/// Opens a dedicated webview on `url` (https, and the connector's own host only). When the page reaches a
+/// post-login landing path, reads the host's cookies through the native cookie API (HttpOnly included),
+/// keeps only `MoodleSession*`, posts them to the core and closes the window. Nothing is logged or emitted.
+#[tauri::command]
+async fn open_sso_window(app: AppHandle, url: String, connector_id: String) -> Result<(), String> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use tauri::webview::PageLoadEvent;
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+    let (host, prefix, landings) = sso_target(&connector_id).ok_or("unknown connector")?;
+    let start: tauri::Url = url.parse().map_err(|_| "bad url")?;
+    if start.scheme() != "https" || start.host_str() != Some(host) {
+        return Err("url not allowed".into());
+    }
+    let label = format!("sso-{connector_id}");
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    let busy = Arc::new(AtomicBool::new(false));
+    let app2 = app.clone();
+    let cid = connector_id.clone();
+    WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(start))
+        .title("Sign in - Bar-Ilan")
+        .inner_size(520.0, 720.0)
+        // https only: the IdP chain (Microsoft etc.) is not pinned, but nothing plain-text or custom-scheme.
+        .on_navigation(|u| u.scheme() == "https")
+        .on_page_load(move |wv, payload| {
+            if !matches!(payload.event(), PageLoadEvent::Finished) {
+                return;
+            }
+            let u = payload.url().clone();
+            if u.host_str() != Some(host) || !landings.iter().any(|p| u.path().starts_with(p)) {
+                return;
+            }
+            if busy.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            let (wv, app, busy, cid) = (wv.clone(), app2.clone(), busy.clone(), cid.clone());
+            // cookies_for_url must not run on the event-loop thread (deadlocks on Windows).
+            std::thread::spawn(move || {
+                let cookie = wv.cookies_for_url(u).ok().and_then(|cs| {
+                    cs.into_iter()
+                        .find(|c| c.name().starts_with(prefix) && !c.value().is_empty())
+                        .map(|c| format!("{}={}", c.name(), c.value()))
+                });
+                let mut ok = false;
+                if let (Some(cookie), Some(info)) = (cookie, app.state::<CoreState>().info.lock().unwrap().clone()) {
+                    let body = serde_json::json!({ "mode": "cookie", "cookie": cookie }).to_string();
+                    ok = post_to_core(&info, &format!("/setup/login/{cid}"), &body).unwrap_or(false);
+                }
+                if ok {
+                    if let Some(w) = app.get_webview_window(&format!("sso-{cid}")) {
+                        let _ = w.close();
+                    }
+                }
+                let _ = app.emit("sso-result", serde_json::json!({ "connector": cid, "ok": ok }));
+                busy.store(false, Ordering::SeqCst); // on failure the user can keep browsing and retry
+            });
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 // ---------------------------------------------------------------- sidecar supervision
 
 fn parse_ready(line: &str) -> Option<CoreInfo> {
@@ -253,11 +345,15 @@ pub fn run() {
             hide_window,
             set_always_on_top,
             set_armed_label,
-            quit_app
+            quit_app,
+            open_sso_window
         ])
         .on_window_event(|window, event| {
             // Closing never quits: it hides to tray.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() != "main" {
+                    return; // e.g. the SSO sign-in window closes normally
+                }
                 api.prevent_close();
                 hide_hud(window.app_handle());
             }

@@ -2,5 +2,5 @@
 useDefault = true
 
 [allowlist]
-description = "Fake tokens used only to test log redaction"
-paths = ['''tests/brain/test_security.py''', ]
+description = "Fake tokens in redaction tests; public Supabase anon key (publishable by design, data is E2E encrypted)"
+paths = ['''tests/brain/test_security.py''', '''core/link/defaults.json''']

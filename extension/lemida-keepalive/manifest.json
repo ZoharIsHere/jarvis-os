@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "JARVIS Lemida Keep-Alive",
+  "version": "0.1.0",
+  "description": "Keeps your own Lemida (Bar-Ilan Moodle) browser session from timing out. Talks only to lemida.biu.ac.il.",
+  "minimum_chrome_version": "110",
+  "permissions": ["alarms", "storage"],
+  "host_permissions": ["https://lemida.biu.ac.il/*"],
+  "background": { "service_worker": "background.js" },
+  "action": {
+    "default_title": "Lemida keep-alive",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
+}

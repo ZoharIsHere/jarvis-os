@@ -11,6 +11,8 @@ class SecretSpec:
     help_url: str      # page the wizard opens so the user can copy the key
     required: bool = True
     kind: str = "paste"  # "paste" | "login" (username/password form → POST /setup/login/{id})
+    #                      | "sso" (interactive browser sign-in in a HUD window → POST /setup/login/{id} {"mode":"sso"}
+    #                        returns {"open_window": url}; the shell later POSTs {"mode":"cookie","cookie":...})
 
 
 class Connector:
@@ -20,8 +22,9 @@ class Connector:
     secrets: list[SecretSpec] = []
     refresh_minutes: int = 30
 
-    async def login(self, **fields: Any) -> None:
-        """Only for kind=='login' connectors: exchange credentials for a token, store via core.security.secrets."""
+    async def login(self, **fields: Any) -> dict[str, Any] | None:
+        """Only for kind=='login'/'sso' connectors: exchange credentials for a token, store via core.security.secrets.
+        May return a dict that is merged into the /setup/login response (e.g. {"open_window": url})."""
         raise NotImplementedError
 
     async def health(self) -> tuple[bool, str | None]:

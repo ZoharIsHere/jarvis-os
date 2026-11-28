@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <svg class="reactor" viewBox="-60 -60 120 120" aria-hidden="true">
+    <circle class="r r1" r="52"/><circle class="r r2" r="40"/><circle class="r r3" r="28"/>
+    <circle class="core" r="6"/>
+  </svg>
+  <div class="tag">LEMIDA &middot; KEEP-ALIVE</div>
+  <div id="state" class="state">&mdash;</div>
+  <div id="next" class="next"></div>
+  <label class="row">
+    <span>Keep session alive</span>
+    <input type="checkbox" id="toggle"><i class="sw"></i>
+  </label>
+  <div class="foot">pings lemida.biu.ac.il every 10 min &middot; 07:00&ndash;01:00</div>
+  <script src="popup.js"></script>
+</body>
+</html>

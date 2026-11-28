@@ -21,6 +21,7 @@ IDLE_WINDOW_S = 2 * 3600
 MIN_SLEEP_S = 30.0
 MAX_SLEEP_S = 900.0
 FAIL_RETRY_S = 300.0
+KEEPALIVE_S = 600.0  # connectors exposing `async keepalive() -> dict` are pinged every 10 min
 ACTIVITY_EVENTS = ("user.say", "wake", "ui.event", "confirm.response", "settings.set")
 
 
@@ -36,6 +37,7 @@ class Scheduler:
         self._next_try: dict[str, float] = {}
         self._activity = asyncio.Event()
         self._task: asyncio.Task | None = None
+        self._ka_task: asyncio.Task | None = None
         self._subs: list[tuple[str, object]] = []
 
     def touch(self) -> None:
@@ -50,6 +52,7 @@ class Scheduler:
             self.bus.subscribe(ev, self._on_activity)
             self._subs.append((ev, self._on_activity))
         self._task = asyncio.get_running_loop().create_task(self._loop())
+        self._ka_task = asyncio.get_running_loop().create_task(self._keepalive_loop())
 
     async def stop(self) -> None:
         for ev, h in self._subs:
@@ -57,13 +60,15 @@ class Scheduler:
             if h in subs:
                 subs.remove(h)
         self._subs.clear()
-        if self._task:
-            self._task.cancel()
-            try:
-                await self._task
-            except (asyncio.CancelledError, Exception):
-                pass
-            self._task = None
+        for attr in ("_task", "_ka_task"):
+            t = getattr(self, attr)
+            if t:
+                t.cancel()
+                try:
+                    await t
+                except (asyncio.CancelledError, Exception):
+                    pass
+                setattr(self, attr, None)
 
     def _active(self) -> bool:
         return self._clock() - self.last_activity < self.idle_window_s
@@ -109,3 +114,23 @@ class Scheduler:
                 await asyncio.wait_for(self._activity.wait(), timeout=delay)
             except asyncio.TimeoutError:
                 pass
+
+    async def keepalive_tick(self) -> None:
+        """Run every connector's optional `keepalive()` (it decides about time windows itself).
+        A returned {"notify": {...}} is published as a toast; connectors guarantee it is sent once."""
+        for c in list(self.registry.values()):
+            fn = getattr(c, "keepalive", None)
+            if fn is None:
+                continue
+            try:
+                res = await fn()
+            except Exception:
+                log.exception("keepalive failed for %s", c.id)
+                continue
+            if isinstance(res, dict) and res.get("notify"):
+                await self.bus.publish("toast", res["notify"])
+
+    async def _keepalive_loop(self) -> None:
+        while True:
+            await asyncio.sleep(KEEPALIVE_S)
+            await self.keepalive_tick()
