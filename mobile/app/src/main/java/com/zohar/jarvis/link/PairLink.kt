@@ -34,7 +34,7 @@ object PairLink {
         return out
     }
 
-    /** Returns null if malformed or if the backend URL is not https://*.supabase.co. */
+    /** Returns null if malformed or if the backend URL is not https://(project).supabase.co. */
     fun parse(raw: String): Pairing? = try {
         val u = URI(raw.trim())
         if (u.scheme != "jarvis" || u.host != "pair") {

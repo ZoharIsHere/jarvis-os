@@ -47,7 +47,7 @@ import com.zohar.jarvis.link.Pairing
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Parses jarvis://pair?k=<b64url>&u=<https://*.supabase.co>&a=<anon>. Returns null if malformed or off-policy. */
+/** Parses jarvis://pair?k=<b64url>&u=<https://(project).supabase.co>&a=<anon>. Returns null if malformed or off-policy. */
 fun parsePairUri(raw: String): Pairing? = PairLink.parse(raw)
 
 @Composable
