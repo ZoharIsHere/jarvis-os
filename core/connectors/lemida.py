@@ -107,7 +107,7 @@ class LemidaConnector(Connector):
 
     async def _verify_cookie(self, cookie: str) -> None:
         try:
-            async with U.client(headers={"Cookie": cookie}) as c:
+            async with U.client(headers={**U.BROWSER_HEADERS, "Cookie": cookie}) as c:
                 await self._fetch_sesskey(c)
         except SessionExpired as e:
             raise U.ConnectorError("Lemida did not accept the session cookie; sign in again") from e
@@ -130,7 +130,7 @@ class LemidaConnector(Connector):
         cookie = self.session_cookie()
         if not cookie:
             raise SessionExpired("Lemida not linked") if self._expired else U.ConnectorError("Lemida not linked")
-        return U.client(headers={"Cookie": cookie})
+        return U.client(headers={**U.BROWSER_HEADERS, "Cookie": cookie})
 
     def _persist_rotation(self, c: httpx.AsyncClient) -> None:
         """If Moodle rotated the MoodleSession cookie, store the new value (never logged)."""

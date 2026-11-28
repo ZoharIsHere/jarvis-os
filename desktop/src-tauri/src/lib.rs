@@ -160,6 +160,10 @@ struct TrayArm(MenuItem<tauri::Wry>);
 
 /// Connector id -> (host whose session cookie we harvest, cookie-name prefix, landing path prefixes
 /// that prove the sign-in finished). Only listed connectors can open an SSO window.
+/// Fixed browser identity for sign-in windows; core uses the identical string (connectors/_util.py
+/// BROWSER_USER_AGENT) so firewalled portals see the same client before and after the hand-over.
+const SSO_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0";
+
 fn sso_target(connector_id: &str) -> Option<(&'static str, &'static str, &'static [&'static str])> {
     match connector_id {
         "lemida" => Some(("lemida.biu.ac.il", "MoodleSession", &["/my/", "/course/"])),
@@ -170,11 +174,28 @@ fn sso_target(connector_id: &str) -> Option<(&'static str, &'static str, &'stati
 }
 
 /// Minimal loopback HTTP/1.1 POST to the core (no extra dependency). The cookie never reaches the HUD JS.
-fn post_to_core(info: &CoreInfo, path: &str, body: &str) -> Result<bool, String> {
-    post_to_core_timeout(info, path, body, Duration::from_secs(20))
+/// Like `post_to_core` but also returns the core's error text (for showing *why* a sign-in failed).
+fn post_to_core_detail(info: &CoreInfo, path: &str, body: &str) -> (bool, String) {
+    match post_to_core_raw(info, path, body, Duration::from_secs(30)) {
+        Ok(resp) => {
+            let ok = resp.starts_with("HTTP/1.1 200") || resp.starts_with("HTTP/1.0 200");
+            let json = resp.split("\r\n\r\n").nth(1).unwrap_or("");
+            let err = serde_json::from_str::<serde_json::Value>(json.trim())
+                .ok()
+                .and_then(|v| v.get("error").or_else(|| v.get("detail")).and_then(|e| e.as_str()).map(String::from))
+                .unwrap_or_default();
+            (ok, err)
+        }
+        Err(e) => (false, format!("could not reach the JARVIS core: {e}")),
+    }
 }
 
 fn post_to_core_timeout(info: &CoreInfo, path: &str, body: &str, timeout: Duration) -> Result<bool, String> {
+    let resp = post_to_core_raw(info, path, body, timeout)?;
+    Ok(resp.starts_with("HTTP/1.1 200") || resp.starts_with("HTTP/1.0 200"))
+}
+
+fn post_to_core_raw(info: &CoreInfo, path: &str, body: &str, timeout: Duration) -> Result<String, String> {
     use std::io::{Read, Write};
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], info.port));
     let mut s = std::net::TcpStream::connect_timeout(&addr, timeout).map_err(|e| e.to_string())?;
@@ -187,7 +208,7 @@ fn post_to_core_timeout(info: &CoreInfo, path: &str, body: &str, timeout: Durati
     s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
     let mut resp = String::new();
     s.read_to_string(&mut resp).map_err(|e| e.to_string())?;
-    Ok(resp.starts_with("HTTP/1.1 200") || resp.starts_with("HTTP/1.0 200"))
+    Ok(resp)
 }
 
 /// Opens a dedicated webview on `url` (https, and the connector's own host only). When the page reaches a
@@ -216,6 +237,7 @@ async fn open_sso_window(app: AppHandle, url: String, connector_id: String) -> R
     WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(start))
         .title(if connector_id == "inbar" { "Sign in - Inbar (ID + SMS code)" } else { "Sign in - Bar-Ilan" })
         .inner_size(520.0, 720.0)
+        .user_agent(SSO_USER_AGENT)
         // https only: the IdP chain (Microsoft etc.) is not pinned, but nothing plain-text or custom-scheme.
         .on_navigation(|u| u.scheme() == "https")
         .on_page_load(move |wv, payload| {
@@ -247,17 +269,21 @@ async fn open_sso_window(app: AppHandle, url: String, connector_id: String) -> R
                         picked.into_iter().next()
                     }
                 });
-                let mut ok = false;
-                if let (Some(cookie), Some(info)) = (cookie, app.state::<CoreState>().info.lock().unwrap().clone()) {
-                    let body = serde_json::json!({ "mode": "cookie", "cookie": cookie }).to_string();
-                    ok = post_to_core(&info, &format!("/setup/login/{cid}"), &body).unwrap_or(false);
-                }
+                let info = app.state::<CoreState>().info.lock().unwrap().clone();
+                let (ok, error) = match (cookie, info) {
+                    (None, _) => (false, "no session cookies were found after sign-in".to_string()),
+                    (_, None) => (false, "the JARVIS core is not running".to_string()),
+                    (Some(cookie), Some(info)) => {
+                        let body = serde_json::json!({ "mode": "cookie", "cookie": cookie }).to_string();
+                        post_to_core_detail(&info, &format!("/setup/login/{cid}"), &body)
+                    }
+                };
                 if ok {
                     if let Some(w) = app.get_webview_window(&format!("sso-{cid}")) {
                         let _ = w.close();
                     }
                 }
-                let _ = app.emit("sso-result", serde_json::json!({ "connector": cid, "ok": ok }));
+                let _ = app.emit("sso-result", serde_json::json!({ "connector": cid, "ok": ok, "error": error }));
                 busy.store(false, Ordering::SeqCst); // on failure the user can keep browsing and retry
             });
         })

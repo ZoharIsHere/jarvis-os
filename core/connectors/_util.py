@@ -13,6 +13,13 @@ import httpx
 
 TZ = ZoneInfo("Asia/Jerusalem")
 USER_AGENT = "JARVIS-OS/1.0 (+personal assistant)"
+# Must equal SSO_USER_AGENT in desktop/src-tauri/src/lib.rs: portals behind session firewalls (Inbar's F5)
+# reject a session presented by a different client than the browser window that created it.
+BROWSER_USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                      "Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0")
+BROWSER_HEADERS = {"User-Agent": BROWSER_USER_AGENT,
+                   "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                   "Accept-Language": "he-IL,he;q=0.9,en-US;q=0.8,en;q=0.7"}
 DEFAULT_TIMEOUT = 20.0
 
 

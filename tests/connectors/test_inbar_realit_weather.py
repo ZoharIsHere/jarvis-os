@@ -74,3 +74,26 @@ async def test_weather():
 
 def test_parse_table_empty():
     assert parse_table("<p>x</p>", {"a": ["a"]}) == []
+
+
+@respx.mock
+async def test_inbar_uses_same_browser_identity_as_signin_window():
+    import re
+    from pathlib import Path
+    b = IC["base"]
+    route = respx.get(b + IC["home_path"]).mock(return_value=httpx.Response(200, text=HOME))
+    await inbar.login(mode="cookie", cookie="ASP.NET_SessionId=s1")
+    assert route.calls.last.request.headers["user-agent"] == U.BROWSER_USER_AGENT
+    rust = Path(__file__).resolve().parents[2].joinpath("desktop/src-tauri/src/lib.rs").read_text()
+    assert re.search(r'SSO_USER_AGENT: &str = "([^"]+)"', rust).group(1) == U.BROWSER_USER_AGENT
+
+
+@respx.mock
+async def test_inbar_rejection_message_names_cookies_not_values():
+    b = IC["base"]
+    respx.get(b + IC["home_path"]).mock(return_value=httpx.Response(
+        302, headers={"location": b + "/Live/Login.aspx"}))
+    respx.get(b + "/Live/Login.aspx").mock(return_value=httpx.Response(200, text="login"))
+    with pytest.raises(U.ConnectorError) as e:
+        await inbar.login(mode="cookie", cookie="ASP.NET_SessionId=SECRETVALUE; TS0116005e=x9")
+    assert "ASP.NET_SessionId" in str(e.value) and "SECRETVALUE" not in str(e.value)

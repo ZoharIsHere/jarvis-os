@@ -127,6 +127,7 @@ pin.onclick = () => pushSetting("always_on_top", !settings.always_on_top);
 
 async function openSetupUI(force = false) {
   if (setupOpen) return;
+  if (force) toast("info", "Checking connections…");
   const st = await fetchSetup();
   if (!st) { if (force) toast("warn", "Core is not responding to setup requests."); return; }
   if (!force && !needsSetup(st)) return;

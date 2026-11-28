@@ -10,6 +10,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+import logging
+
 from core.connectors import _util as U
 from core.connectors.base import Connector, SecretSpec, register
 from core.security.secrets import get_secret, set_secret
@@ -32,6 +34,7 @@ CONFIG: dict[str, Any] = {
         "exams": {"course": ["קורס", "course"], "date": ["תאריך", "date"], "time": ["שעה", "time"], "room": ["חדר", "room"]},
     },
 }
+log = logging.getLogger("jarvis.inbar")
 SESSION_KEY = "INBAR_SESSION"
 LOGIN_URL = CONFIG["base"] + CONFIG["login_path"]
 
@@ -88,10 +91,15 @@ class InbarConnector(Connector):
             cookies = parse_cookie_header(fields.get("cookie"))
             if not cookies:
                 raise U.ConnectorError("no Inbar session cookies received")
-            async with U.client(base_url=CONFIG["base"], cookies=cookies) as c:
+            async with U.client(base_url=CONFIG["base"], cookies=cookies, headers=U.BROWSER_HEADERS) as c:
                 r = await c.get(CONFIG["home_path"])
             if is_login_page(r):
-                raise U.ConnectorError("Inbar did not accept the session; sign in again")
+                # names only, never values: tells us which cookie the portal expected
+                log.warning("inbar session rejected: final=%s status=%s cookies=%s",
+                            r.url.path, r.status_code, sorted(cookies))
+                raise U.ConnectorError(
+                    f"Inbar sent JARVIS back to its login page (HTTP {r.status_code}) with cookies "
+                    f"{', '.join(sorted(cookies))}; sign in again")
             set_secret(SESSION_KEY, U.jdump(cookies))
             return None
         raise U.ConnectorError('unknown login mode (expected "sso" or "cookie")')
@@ -102,7 +110,7 @@ class InbarConnector(Connector):
         if not cookies:
             raise U.ConnectorError("Inbar not linked: sign in from JARVIS setup")
         path = CONFIG["pages"].get(key_or_path, key_or_path)
-        async with U.client(base_url=CONFIG["base"], cookies=cookies) as c:
+        async with U.client(base_url=CONFIG["base"], cookies=cookies, headers=U.BROWSER_HEADERS) as c:
             r = await c.get(path)
         if is_login_page(r):
             raise U.ConnectorError("Inbar session expired: sign in again from JARVIS setup")

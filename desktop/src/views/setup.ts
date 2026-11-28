@@ -19,10 +19,10 @@ export async function startSso(connectorId: string): Promise<boolean> {
   try { await invoke("open_sso_window", { url, connectorId }); return true; } catch { return false; }
 }
 
-export async function listenSso(fn: (d: { connector: string; ok: boolean }) => void): Promise<() => void> {
+export async function listenSso(fn: (d: { connector: string; ok: boolean; error?: string }) => void): Promise<() => void> {
   if (!isTauri()) return () => {};
   const { listen } = await import("@tauri-apps/api/event");
-  return listen<{ connector: string; ok: boolean }>("sso-result", (e) => fn(e.payload));
+  return listen<{ connector: string; ok: boolean; error?: string }>("sso-result", (e) => fn(e.payload));
 }
 
 export async function fetchSetup(): Promise<SetupStatus | null> {
@@ -118,7 +118,7 @@ export function openSetup(root: HTMLElement, st: SetupStatus, onClose: () => voi
         const off = (await listenSso((d) => {
           if (d.connector !== c.id) return;
           if (d.ok) { c.ok = true; c.error = null; msg.className = "okmsg"; msg.textContent = "Linked · session cookie sealed"; drawNav(); }
-          else { msg.className = "errmsg"; msg.textContent = "Lemida refused the session; try again"; }
+          else { msg.className = "errmsg"; msg.textContent = `${c.name} did not link${d.error ? `: ${d.error}` : ""}. Try again.`; }
           off();
         }));
       };
