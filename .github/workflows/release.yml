@@ -268,8 +268,17 @@ jobs:
             dist/jarvis-lemida-keepalive.zip
             dist/latest.json
           )
+          # A release needs a commit to hang its tag on: seed an empty releases repo with a README once.
+          if ! gh api "repos/$RELEASES_REPO/commits?per_page=1" >/dev/null 2>&1; then
+            printf '# JARVIS-OS releases\n\nInstallers only. Download the latest release on the right.\n' \
+              | base64 -w0 > /tmp/readme.b64
+            gh api -X PUT "repos/$RELEASES_REPO/contents/README.md" \
+              -f message="Initialize releases repo" -F content=@/tmp/readme.b64 >/dev/null
+          fi
           if gh release view "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --repo "$RELEASES_REPO" --clobber
+            # a previous failed attempt can leave a draft behind: make sure it ends up published
+            gh release edit "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" --draft=false
           else
             flags=(--title "JARVIS-OS $VERSION" --notes "JARVIS-OS $VERSION")
             if [[ "$VERSION" == *-* ]]; then
