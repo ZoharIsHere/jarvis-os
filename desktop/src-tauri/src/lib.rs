@@ -163,6 +163,8 @@ struct TrayArm(MenuItem<tauri::Wry>);
 fn sso_target(connector_id: &str) -> Option<(&'static str, &'static str, &'static [&'static str])> {
     match connector_id {
         "lemida" => Some(("lemida.biu.ac.il", "MoodleSession", &["/my/", "/course/"])),
+        // ID number + SMS sign-in; empty prefix = hand over every cookie of the pinned host.
+        "inbar" => Some(("inbar.biu.ac.il", "", &["/live/main.aspx"])),
         _ => None,
     }
 }
@@ -212,7 +214,7 @@ async fn open_sso_window(app: AppHandle, url: String, connector_id: String) -> R
     let app2 = app.clone();
     let cid = connector_id.clone();
     WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(start))
-        .title("Sign in - Bar-Ilan")
+        .title(if connector_id == "inbar" { "Sign in - Inbar (ID + SMS code)" } else { "Sign in - Bar-Ilan" })
         .inner_size(520.0, 720.0)
         // https only: the IdP chain (Microsoft etc.) is not pinned, but nothing plain-text or custom-scheme.
         .on_navigation(|u| u.scheme() == "https")
@@ -221,7 +223,8 @@ async fn open_sso_window(app: AppHandle, url: String, connector_id: String) -> R
                 return;
             }
             let u = payload.url().clone();
-            if u.host_str() != Some(host) || !landings.iter().any(|p| u.path().starts_with(p)) {
+            let path = u.path().to_ascii_lowercase();
+            if u.host_str() != Some(host) || !landings.iter().any(|p| path.starts_with(p)) {
                 return;
             }
             if busy.swap(true, Ordering::SeqCst) {
@@ -231,9 +234,18 @@ async fn open_sso_window(app: AppHandle, url: String, connector_id: String) -> R
             // cookies_for_url must not run on the event-loop thread (deadlocks on Windows).
             std::thread::spawn(move || {
                 let cookie = wv.cookies_for_url(u).ok().and_then(|cs| {
-                    cs.into_iter()
-                        .find(|c| c.name().starts_with(prefix) && !c.value().is_empty())
+                    let picked: Vec<String> = cs
+                        .into_iter()
+                        .filter(|c| c.name().starts_with(prefix) && !c.value().is_empty())
                         .map(|c| format!("{}={}", c.name(), c.value()))
+                        .collect();
+                    if picked.is_empty() {
+                        None
+                    } else if prefix.is_empty() {
+                        Some(picked.join("; "))
+                    } else {
+                        picked.into_iter().next()
+                    }
                 });
                 let mut ok = false;
                 if let (Some(cookie), Some(info)) = (cookie, app.state::<CoreState>().info.lock().unwrap().clone()) {

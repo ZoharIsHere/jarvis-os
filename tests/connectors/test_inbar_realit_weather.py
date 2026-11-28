@@ -4,41 +4,51 @@ from core.connectors.inbar import inbar, parse_table, CONFIG as IC
 from core.connectors.realit import realit
 from core.connectors.weather import weather, weather_now
 
-FORM = '<form action="/login" method="post"><input type="hidden" name="tok" value="t"><input type="text" name="u"><input type="password" name="p"></form>'
-GRADES = '<a>logout</a><table><tr><th>קורס</th><th>ציון</th></tr><tr><td>אלגברה</td><td>90</td></tr></table>'
+GRADES = '<table><tr><th>קורס</th><th>ציון</th></tr><tr><td>אלגברה</td><td>90</td></tr></table>'
+HOME = "<html>main</html>"
+
+
+def test_sso_spec_and_cookie_parsing():
+    from core.connectors.inbar import parse_cookie_header
+    assert inbar.secrets[0].kind == "sso"
+    assert parse_cookie_header("ASP.NET_SessionId=abc; .ASPXAUTH=xyz; junk") == {"ASP.NET_SessionId": "abc", ".ASPXAUTH": "xyz"}
+
+
+async def test_sso_mode_returns_login_window():
+    r = await inbar.login(mode="sso")
+    assert r == {"open_window": "https://inbar.biu.ac.il/Live/Login.aspx?ReturnUrl=/Live/main.aspx"}
+
 
 @respx.mock
-async def test_inbar_login_and_grades():
+async def test_inbar_cookie_login_and_grades():
     b = IC["base"]
-    respx.get(b + "/").mock(return_value=httpx.Response(200, text=FORM))
-    respx.post(b + "/login").mock(return_value=httpx.Response(200, text="<a>logout</a>", headers={"set-cookie": "sid=1"}))
+    respx.get(b + IC["home_path"]).mock(return_value=httpx.Response(200, text=HOME))
     respx.get(b + IC["pages"]["grades"]).mock(return_value=httpx.Response(200, text=GRADES))
     respx.get(b + IC["pages"]["timetable"]).mock(return_value=httpx.Response(500))
-    await inbar.login(username="u", password="p")
+    await inbar.login(mode="cookie", cookie="ASP.NET_SessionId=s1; .ASPXAUTH=a1")
     snap = await inbar.snapshot()
     assert snap["grades"] == [{"course": "אלגברה", "grade": "90", "semester": None}]
     assert "timetable_error" in snap
-
-def _chromium_available() -> bool:
-    try:
-        import os
-        from playwright.sync_api import sync_playwright
-        with sync_playwright() as pw:
-            return os.path.exists(pw.chromium.executable_path)
-    except Exception:
-        return False
+    assert (await inbar.health())[0] is True
 
 
-@pytest.mark.skipif(not _chromium_available(),
-                    reason="Inbar login falls back to Playwright Chromium, which is not installed here "
-                           "(CI runs `playwright install chromium`)")
 @respx.mock
-async def test_inbar_failure():
+async def test_inbar_rejected_or_expired_session():
     b = IC["base"]
-    respx.get(b + "/").mock(return_value=httpx.Response(200, text="<html>no form</html>"))
+    # the portal bounces an invalid session to Login.aspx
+    respx.get(b + IC["home_path"]).mock(return_value=httpx.Response(
+        302, headers={"location": b + "/Live/Login.aspx?ReturnUrl=%2fLive%2fmain.aspx"}))
+    respx.get(b + "/Live/Login.aspx").mock(return_value=httpx.Response(200, text="login"))
     with pytest.raises(U.ConnectorError):
-        await inbar.login(username="u", password="p")
-    assert (await inbar.health())[0] is False
+        await inbar.login(mode="cookie", cookie="ASP.NET_SessionId=bad")
+    with pytest.raises(U.ConnectorError):
+        await inbar.login(mode="password", username="id", password="p")  # credentials never accepted
+
+
+async def test_keepalive_quiet_hours_and_unlinked():
+    from datetime import datetime
+    assert (await inbar.keepalive(datetime(2026, 11, 28, 3, 0)))["skipped"] is True
+
 
 @respx.mock
 async def test_realit():

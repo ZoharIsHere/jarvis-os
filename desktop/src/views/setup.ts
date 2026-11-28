@@ -109,7 +109,7 @@ export function openSetup(root: HTMLElement, st: SetupStatus, onClose: () => voi
       h("p", { text: c.ok ? "Connected and responding." : c.error ? `Not connected: ${c.error}` : "Not connected yet." }));
     if (c.kind === "sso") {
       const msg = h("div", { class: "okmsg" });
-      const go = h("button", { class: "btn go", text: c.ok ? "Re-link with Microsoft" : "Sign in with Microsoft" }); press(go);
+      const go = h("button", { class: "btn go", text: c.id === "inbar" ? (c.ok ? "Re-link Inbar" : "Open Inbar sign-in") : (c.ok ? "Re-link with Microsoft" : "Sign in with Microsoft") }); press(go);
       go.onclick = async () => {
         msg.className = "mono"; msg.textContent = "Opening sign-in window…";
         const ok = await startSso(c.id);
