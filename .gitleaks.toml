@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake tokens used only to test log redaction"
+paths = ['''tests/brain/test_security.py''', ]

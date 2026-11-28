@@ -1,0 +1,1 @@
+HUD checks: `cd desktop && npm run build` (type-check + bundle), `npm run dev:mock` to preview, `node screenshots.mjs` (mock core on :47800 and vite on :5173 running) to regenerate desktop/screenshots.

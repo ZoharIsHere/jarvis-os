@@ -1,0 +1,18 @@
+# SENSES + HANDS (voice, gauntlet, PC control). Heavy items are lazy-imported at runtime.
+numpy>=1.26
+pyyaml>=6.0
+sounddevice>=0.4.6
+openwakeword>=0.6.0
+onnxruntime>=1.17
+webrtcvad-wheels>=2.0.14
+faster-whisper>=1.0.3
+piper-tts>=1.2.0
+mediapipe>=0.10.14
+opencv-python-headless>=4.9
+psutil>=5.9
+send2trash>=1.8
+Pillow>=10.0
+pywin32>=306; sys_platform == "win32"
+pycaw>=20240210; sys_platform == "win32"
+comtypes>=1.4; sys_platform == "win32"
+pywinauto>=0.6.8; sys_platform == "win32"

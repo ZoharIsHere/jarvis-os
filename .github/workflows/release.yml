@@ -1,0 +1,214 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RELEASES_REPO: ZoharIsHere/jarvis-os-releases
+
+jobs:
+  windows:
+    name: Windows installer (NSIS)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Apply release version
+        shell: bash
+        run: python scripts/set_version.py "${GITHUB_REF_NAME}"
+
+      - name: Inject updater public key
+        shell: bash
+        env:
+          TAURI_SIGNING_PUBLIC_KEY: ${{ secrets.TAURI_SIGNING_PUBLIC_KEY }}
+        run: python scripts/inject_updater_pubkey.py
+
+      - name: Install full core requirements
+        shell: bash
+        run: |
+          python -m pip install --upgrade pip
+          python scripts/ci_requirements.py --full --out build/full-requirements.txt
+          python -m pip install -r build/full-requirements.txt "pyinstaller>=6,<7"
+
+      - name: Build core sidecar (PyInstaller onedir)
+        shell: bash
+        run: python scripts/build_core.py --target x86_64-pc-windows-msvc
+
+      - name: Install frontend dependencies
+        working-directory: desktop
+        run: npm ci
+
+      - name: Build installer
+        uses: tauri-apps/tauri-action@v0
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: desktop
+          args: --bundles nsis
+
+      - name: Check installer and updater signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          installers=(desktop/src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if [ "${#installers[@]}" -ne 1 ]; then
+            echo "expected exactly one NSIS installer, found ${#installers[@]}"
+            exit 1
+          fi
+          test -s "${installers[0]}.sig" || { echo "missing updater signature"; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: |
+            desktop/src-tauri/target/release/bundle/nsis/*-setup.exe
+            desktop/src-tauri/target/release/bundle/nsis/*-setup.exe.sig
+          if-no-files-found: error
+
+  android:
+    name: Android release APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Apply release version
+        run: python3 scripts/set_version.py "${GITHUB_REF_NAME}"
+
+      - name: Decode release keystore
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/jarvis-release.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/jarvis-release.keystore" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        working-directory: mobile
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace
+
+      - name: Verify signature and stage APK
+        run: |
+          set -euo pipefail
+          mapfile -t apks < <(find mobile -path '*/outputs/apk/release/*.apk' ! -name '*unsigned*')
+          if [ "${#apks[@]}" -ne 1 ]; then
+            printf 'expected one signed release APK, found %s\n' "${#apks[@]}"
+            printf '%s\n' "${apks[@]}"
+            exit 1
+          fi
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          apksigner="$(ls -d "$SDK"/build-tools/*/ | sort -V | tail -n1)apksigner"
+          "$apksigner" verify --print-certs "${apks[0]}"
+          mkdir -p release-out
+          cp "${apks[0]}" "release-out/android-${GITHUB_REF_NAME#v}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: release-out/*.apk
+          if-no-files-found: error
+
+  publish:
+    name: Publish to releases repo
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: incoming
+          merge-multiple: true
+
+      - name: Stage assets with final names
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          INFO=$(python scripts/set_version.py "$GITHUB_REF_NAME")
+          CODE=$(python -c 'import json,sys; print(json.loads(sys.argv[1])["version_code"])' "$INFO")
+          mkdir -p dist
+          installers=(incoming/*-setup.exe)
+          [ "${#installers[@]}" -eq 1 ] || { echo "expected one installer"; exit 1; }
+          cp "${installers[0]}" "dist/jarvis-os-${VERSION}-windows-x64-setup.exe"
+          cp "${installers[0]}.sig" "dist/jarvis-os-${VERSION}-windows-x64-setup.exe.sig"
+          cp incoming/android-*.apk "dist/jarvis-os-${VERSION}-android.apk"
+          python scripts/make_latest_json.py \
+            --version "$VERSION" \
+            --installer "dist/jarvis-os-${VERSION}-windows-x64-setup.exe" \
+            --apk "dist/jarvis-os-${VERSION}-android.apk" \
+            --version-code "$CODE" \
+            --base-url "https://github.com/${RELEASES_REPO}/releases/download/${GITHUB_REF_NAME}" \
+            --notes "JARVIS-OS ${VERSION}" \
+            --out dist/latest.json
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Create or update release in public repo
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          set -euo pipefail
+          assets=(
+            dist/jarvis-os-*-windows-x64-setup.exe
+            dist/jarvis-os-*-windows-x64-setup.exe.sig
+            dist/jarvis-os-*-android.apk
+            dist/latest.json
+          )
+          if gh release view "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --repo "$RELEASES_REPO" --clobber
+          else
+            flags=(--title "JARVIS-OS $VERSION" --notes "JARVIS-OS $VERSION")
+            if [[ "$VERSION" == *-* ]]; then
+              flags+=(--prerelease)
+            else
+              flags+=(--latest)
+            fi
+            gh release create "$GITHUB_REF_NAME" "${assets[@]}" --repo "$RELEASES_REPO" "${flags[@]}"
+          fi

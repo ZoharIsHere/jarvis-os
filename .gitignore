@@ -14,3 +14,5 @@ target/
 *.jks
 local.properties
 .gradle/
+.venv-*/
+desktop/screenshots/

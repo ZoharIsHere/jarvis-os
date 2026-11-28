@@ -1,0 +1,64 @@
+# JARVIS Gauntlet gestures. Copy lives at %APPDATA%/jarvis-os/gestures.yaml - edit it, saves are hot-reloaded.
+# Each gesture: enabled, optional cooldown_s, and an action.
+# Action types:
+#   wake                                  -> wake the assistant (publishes wake {source: gesture})
+#   tool: {name, args, args_from_steps}   -> run a SAFE tool (name from the tool list; CONFIRM tools are refused)
+#   say:  {text}                          -> send text to the brain as if spoken ({window} = active window title)
+#   publish: {event, data}                -> emit a bus event (e.g. hud.dismiss)
+version: 1
+
+params:
+  mirror: true            # true = selfie view (your right hand moving right is "right")
+  wake_hold_s: 0.6        # open palm must be held this long before closing to a fist
+  fist_hold_s: 1.0
+  point_hold_s: 1.0
+  swipe_dist: 0.22        # fraction of the frame a swipe must travel
+  pinch_step: 0.03        # frame fraction per volume / seek step (smaller = more sensitive)
+  extend_ratio: 1.18      # raise if relaxed fingers count as extended, lower if bent ones don't
+
+gestures:
+  repulsor:               # open palm -> close to fist
+    enabled: true
+    cooldown_s: 3.0
+    action: {type: wake}
+
+  pinch_volume:           # pinch + move up/down
+    enabled: true
+    action:
+      type: tool
+      name: volume_adjust
+      args_from_steps: {key: delta, per_step: 2}     # each step = 2 % volume
+
+  pinch_seek:             # pinch + move left/right
+    enabled: true
+    action:
+      type: tool
+      name: media_seek
+      args_from_steps: {key: seconds, per_step: 5}   # each step = 5 s
+
+  swipe_left:             # two fingers (index+middle), swipe
+    enabled: true
+    action: {type: tool, name: media_prev}           # alternative: desktop_switch {direction: left}
+  swipe_right:
+    enabled: true
+    action: {type: tool, name: media_next}           # alternative: desktop_switch {direction: right}
+  swipe_up:
+    enabled: true
+    action: {type: tool, name: task_view}
+
+  point_hold:             # index finger held still
+    enabled: true
+    cooldown_s: 3.0
+    action:
+      type: say
+      text: "What is this? Tell me about what I am looking at in the active window: {window}"
+
+  fist_hold:              # fist held 1 s
+    enabled: true
+    cooldown_s: 2.0
+    action: {type: tool, name: media_play_pause}
+
+  snap:                   # thumb-middle tap (approximation of a finger snap)
+    enabled: true
+    cooldown_s: 1.5
+    action: {type: publish, event: hud.dismiss}
