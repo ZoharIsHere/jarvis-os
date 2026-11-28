@@ -57,6 +57,27 @@ jobs:
         shell: bash
         run: python scripts/build_core.py --target x86_64-pc-windows-msvc
 
+      - name: Smoke-test frozen core (must print JARVIS_READY)
+        shell: pwsh
+        env:
+          JARVIS_TEST_SECRETS: "1"
+          PYTHONUNBUFFERED: "1"
+        run: |
+          $exe = Get-ChildItem desktop/src-tauri/binaries -Filter "jarvis-core-*.exe" | Select-Object -First 1
+          New-Item -ItemType Directory -Force -Path smoke | Out-Null
+          Copy-Item $exe.FullName smoke/jarvis-core.exe
+          Copy-Item -Recurse desktop/src-tauri/binaries/_internal smoke/_internal
+          $env:JARVIS_DATA_DIR = "$PWD/smoke/data"
+          $p = Start-Process smoke/jarvis-core.exe -PassThru -NoNewWindow -RedirectStandardOutput smoke/out.log -RedirectStandardError smoke/err.log
+          $ok = $false
+          for ($i = 0; $i -lt 60 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1
+            if ((Test-Path smoke/out.log) -and (Select-String -Path smoke/out.log -Pattern "JARVIS_READY" -Quiet)) { $ok = $true }
+          }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          if (-not $ok) { Get-Content smoke/err.log -Tail 40; throw "frozen jarvis-core never printed JARVIS_READY" }
+          "frozen core OK"
+
       - name: Install frontend dependencies
         working-directory: desktop
         run: npm ci
