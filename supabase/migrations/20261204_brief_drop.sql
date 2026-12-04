@@ -28,3 +28,7 @@ revoke all on function public.brief_put(text, jsonb) from public;
 revoke all on function public.brief_get(text) from public;
 grant execute on function public.brief_put(text, jsonb) to anon;
 grant execute on function public.brief_get(text) to anon;
+-- Only the anon key is used (the channel is a 160-bit secret derived from pair_key; content is ciphertext).
+revoke execute on function public.brief_put(text, jsonb) from authenticated;
+revoke execute on function public.brief_get(text) from authenticated;
+-- Applied to the lecture-desk project on 2026-12-04.
