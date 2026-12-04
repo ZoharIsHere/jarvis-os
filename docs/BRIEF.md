@@ -138,3 +138,57 @@ with RLS enabled and no table policies, plus SECURITY DEFINER RPCs callable by `
 `brief_put(p_channel text, p_env jsonb)` (upsert, size limit 512 KB) and `brief_get(p_channel text) → jsonb`.
 Only ciphertext is stored; the channel id is unguessable (160 bits).
 Call via `POST {SUPABASE_URL}/rest/v1/rpc/brief_put` with headers `apikey` and `Authorization: Bearer <anon>`.
+
+## 5. Evening build + morning refresh (v2, Dec 2026)
+
+The PC is usually off between ~21:00 and the morning. So the PC builds everything that is not time-sensitive in
+the evening, and the phone refreshes the time-sensitive parts at 06:30 on its own.
+
+### 5.1 PC: evening build (BRIEF/PC agent)
+- Schedule: build at setting `brief_build_time` (default `19:45`), again at `brief_rebuild_time` (default
+  `20:45`) if the PC is still on, and on startup when no brief exists for the coming morning. Manual
+  `POST /brief/rebuild` and the `brief_rebuild` tool still work at any time. Builds after 15:00 target the
+  next calendar day; builds before 15:00 target the same day (PC switched on in the morning).
+- New brief fields (schema stays `v: 1`, fields are additive):
+  - `for_date` "YYYY-MM-DD": the morning this issue is for. `today[]`, `dial`, weather, `due_label`s,
+    countdowns and the school horizon are computed against `for_date` 07:00 local, not the build time.
+  - `refreshed_at` null, `refresh_status` {} (filled by the phone, §5.3).
+  - `opening` must NOT contain sleep or weather (they are stale at build time). It still greets and
+    covers the lead/day. The phone prepends the sleep+weather sentence (§5.3).
+  - `body.sleep_*` / `body.body_battery` stay as the PC knows them (last night's), the phone overwrites them.
+  - `refresh` (inside the encrypted brief): what the phone needs to refresh without the PC, no secrets:
+    ```json
+    {"realit": {"base": "https://realit.shahaf.site/", "cls": "28", "skip": ["מתמטיקה"],
+                "teachers": {"פיזיקה": "תבל רמי"}},
+     "weather": {"lat": 31.973, "lon": 34.7925, "tz": "Asia/Jerusalem"},
+     "calendar": true, "gmail": true, "garmin": true}
+    ```
+    (`calendar`/`gmail`/`garmin` are true only when the PC has those connectors set up.)
+- Item ids stay stable across PC builds and phone refreshes (ticks are keyed by id).
+
+### 5.2 Credentials to the phone (PC sends, phone stores)
+- Link message PC→phone `creds.sync {v:1, hash, garmin?: {oauth1: {...}, oauth2: {...}}, gmail?: {address,
+  app_password}, calendar?: {ics: [urls]}}`. Sent over the existing E2E link (never in the Supabase drop,
+  never logged), after each evening build and on link connect, until the phone answers `creds.ack {hash}`
+  with the same hash. `hash` = sha256 of the canonical JSON of the payload without `hash`.
+- Garmin tokens are the garth token files from `<data dir>/garmin/` (oauth1_token.json, oauth2_token.json).
+- Phone stores the payload with EncryptedFile/Android Keystore (same as the pair key), replaces it on a new
+  hash, and deletes it on unpair. The PC audits `creds.sync sent` (without values).
+
+### 5.3 Phone: 06:30 refresh (MOBILE agent)
+Runs in the 06:30 worker after `brief_get` (and on app open if `refreshed_at` is older than 2 h and it is
+after 05:00). Each source is independent: on failure keep the PC's values and record the error in
+`refresh_status[source] = "ok" | "<short error>"`. Network only to the hosts named here.
+- realit: GET `{base}?cls={cls}&tab=changes` and `&tab=exams`; parse `li.ChangesInfo`
+  ("DD.MM.YYYY, <b>subject</b> שיעור N ... בקבוצה של T"); apply skip/teachers exactly like
+  core/connectors/realit.py `keep_exam`; replace `school[]` items with `source == "realit"` and
+  `kind in (change, test)`; ids `realit:` + the same stable id rule as the PC (port `U.stable_id`).
+- weather: Open-Meteo `api.open-meteo.com/v1/forecast` (same params as core/connectors/weather.py) → `body.weather`.
+- calendar: fetch the ICS urls, events of `for_date` (recurring expanded, Asia/Jerusalem) → replace `today[]`
+  entries with `source == "calendar"`.
+- gmail: IMAP imap.gmail.com:993 with the app password, same "needs reply" rule as core/connectors/gmail.py
+  → replace `replies[]` items with `source == "gmail"` (keep lemida replies).
+- garmin: refresh OAuth2 from OAuth1 when expired (as garth does), then last night's sleep and body battery
+  (same endpoints as the garminconnect calls in core/connectors/garmin.py) → `body.sleep_*`, `body.body_battery`.
+- Then prepend to `opening` the sentence the PC's `template_opening` uses for sleep and weather, set
+  `refreshed_at`, cache, notify. If nothing could be refreshed, the brief still shows, with the PC's data.
