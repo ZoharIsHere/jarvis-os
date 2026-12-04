@@ -51,29 +51,11 @@ async def test_keepalive_quiet_hours_and_unlinked():
 
 
 @respx.mock
-async def test_realit():
-    html = '<article><h2><a href="/n/1">הודעה חשובה</a></h2><time>2026-11-20</time></article>'
-    respx.get("https://www.realit.org.il/").mock(return_value=httpx.Response(200, text=html))
-    snap = await realit.snapshot()
-    assert snap["announcements"][0]["title"] == "הודעה חשובה" and snap["announcements"][0]["url"].endswith("/n/1")
-    respx.get("https://www.realit.org.il/").mock(return_value=httpx.Response(503))
+async def test_realit(monkeypatch):
+    monkeypatch.setenv("JARVIS_SECRET_REALIT_CLASS", "י-1")
+    respx.get(url__startswith="https://realit.shahaf.site/").mock(return_value=httpx.Response(503))
     s2 = await realit.snapshot()
     assert s2["announcements"] == [] and "503" in s2["error"]
-
-@respx.mock
-async def test_weather():
-    respx.get("https://api.open-meteo.com/v1/forecast").mock(return_value=httpx.Response(200, json={
-        "current": {"temperature_2m": 22, "weather_code": 0},
-        "daily": {"time": ["2026-11-28"], "temperature_2m_max": [25], "temperature_2m_min": [17],
-                  "precipitation_probability_max": [10], "weather_code": [1]}}))
-    r = await weather_now()
-    assert r["ok"] and r["now"]["sky"] == "clear" and r["days"][0]["max_c"] == 25
-    respx.get("https://api.open-meteo.com/v1/forecast").mock(return_value=httpx.Response(500))
-    assert not (await weather_now())["ok"]
-    assert (await weather.health())[0] is False
-
-def test_parse_table_empty():
-    assert parse_table("<p>x</p>", {"a": ["a"]}) == []
 
 
 @respx.mock

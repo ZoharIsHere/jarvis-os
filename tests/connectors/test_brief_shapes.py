@@ -227,16 +227,49 @@ async def test_inbar_new_grades_and_exams(monkeypatch):
 
 
 # ------------------------------------------------------------------ realit
+SH = "https://realit.shahaf.site/"
+PICKER = ('<form class="tt-class-form"><select name="cls"><option value="1">י - 1</option>'
+          '<option value="29">יב - 4</option></select></form>')
+
+
+def shahaf_page(items: str) -> str:
+    body = items or '<div class="EmptyList">אין שינויים</div>'
+    return f'<main>{PICKER}<ul class="tt-changes-list">{body}</ul><div class="UpdateDate"> מעודכן ל: 03.12.2026 </div></main>'
+
+
 @respx.mock
-async def test_realit_events():
-    html = ('<article><h2><a href="/n/1">מבחן במתמטיקה ב-10/12 לכיתות י</a></h2></article>'
-            '<article><h2><a href="/n/2">שינוי חדר לשיעור פיזיקה</a></h2></article>'
-            '<article><h2><a href="/n/3">יום ספורט</a></h2></article>')
-    respx.get("https://www.realit.org.il/").mock(return_value=httpx.Response(200, text=html))
+async def test_realit_events(monkeypatch):
+    set_s(monkeypatch, "REALIT_CLASS", "יב-4")
+    set_s(monkeypatch, "REALIT_TEACHERS", "ליס רונה")
+    exams = ('<li class="ChangesInfo">20.12.2099, <b>מתמטיקה</b> שיעור 3 לכיתות: יב-4 בקבוצה של קצמן יוליה, חדר: 504</li>'
+             '<li class="ChangesInfo">20.12.2099, <b>מתמטיקה</b> שיעור 3 לכיתות: יב-4 בקבוצה של ליס רונה, חדר: 502</li>'
+             '<li class="ChangesInfo">01.01.2000, <b>ישן</b> שיעור 1 לכיתות: יב-4</li>'
+             '<li class="ChangesInfo">04.01.2100, <b>ביולוגיה</b> שיעור 4 לכיתות: יב-4 בקבוצה של פאר אלה</li>')
+    changes = '<li class="ChangesInfo">21.12.2099, <b>פיסיקה</b> שיעור 2 בוטל</li>'
+    msgs = '<li class="ChangesInfo">22.12.2099, <b>הודעה</b> יום ספורט</li>'
+
+    def page(req):
+        tab, cls = req.url.params.get("tab"), req.url.params.get("cls")
+        if cls is not None:
+            assert cls == "29"
+        return httpx.Response(200, text=shahaf_page({"exams": exams, "changes": changes, "messages": msgs}[tab]))
+    respx.get(url__startswith=SH).mock(side_effect=page)
     s = await realit.snapshot()
     ev = s["events"]
-    assert [e["kind"] for e in ev] == ["test", "change"] and ev[0]["date_iso"].endswith("-12-10")
-    assert ev[0]["id"].startswith("realit:") and ev[1]["url"].endswith("/n/2") and len(s["announcements"]) == 3
+    assert s["class"] == "יב-4" and "error" not in s
+    assert [(e["kind"], e["title"]) for e in ev] == [("test", "מתמטיקה"), ("change", ev[1]["title"])]  # other math group and biology teacher filtered, past dropped
+    assert ev[0]["date_iso"] == "2099-12-20" and ev[0]["lesson"] == 3 and ev[0]["id"].startswith("realit:")
+    assert "בוטל" in ev[1]["title"] and ev[1]["url"].endswith("tab=changes")
+    assert s["announcements"][0]["title"].endswith("יום ספורט")
+
+
+@respx.mock
+async def test_realit_needs_class_and_reports_unknown(monkeypatch):
+    assert (await realit.health()) == (False, "Choose your class in setup")
+    set_s(monkeypatch, "REALIT_CLASS", "יג-9")
+    respx.get(url__startswith=SH).mock(return_value=httpx.Response(200, text=shahaf_page("")))
+    s = await realit.snapshot()
+    assert s["events"] == [] and "not found" in s["error"]
 
 
 # ------------------------------------------------------------------ mashov

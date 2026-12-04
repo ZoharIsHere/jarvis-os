@@ -54,7 +54,6 @@
       "tag": "RESEARCH", "label_he": "השבוע במחקר", "min_items": 2,
       "feeds": [
         {"name": "Nature", "url": "https://www.nature.com/nature.rss"},
-        {"name": "MIT News", "url": "https://news.mit.edu/rss/feed"},
         {"name": "Google Research Blog", "url": "https://research.google/blog/rss/"}
       ]
     }
