@@ -38,7 +38,7 @@
     "htb": {
       "tag": "HACK THE BOX", "label_he": "השבוע ב-HTB ו-CTF", "min_items": 1,
       "feeds": [
-        {"name": "Hack The Box Blog", "url": "https://www.hackthebox.com/rss/blog"},
+        {"name": "Hack The Box Blog", "url": "https://www.hackthebox.com/blog/rss.xml"},
         {"name": "CTFtime Writeups", "url": "https://ctftime.org/writeups/rss/"}
       ]
     },

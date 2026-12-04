@@ -17,6 +17,7 @@ Each connector lives in `core/connectors/<id>.py`, registers itself on import, a
 ## Unverified (needs a live account to confirm)
 - gmail: the "needs reply" filter (no reply from you in the thread, not a list or no-reply sender) is a heuristic.
 - mashov: the events endpoints used by the brief are guesses.
+- news feeds: all 21 checked live on 2026-12-04 (20 fine; the Hack The Box address was wrong and is fixed).
 - mashov: unofficial API; all paths in `ENDPOINTS`, login body and response field names are from community knowledge.
 - inbar: base URL, login form detection, page paths, table header keywords (`CONFIG`); Playwright fallback selectors.
 - realit: base URL/paths/CSS selectors (`CONFIG`).
