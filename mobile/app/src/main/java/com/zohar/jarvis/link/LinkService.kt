@@ -13,6 +13,7 @@ import android.speech.tts.TextToSpeech
 import androidx.core.content.ContextCompat
 import com.zohar.jarvis.alarm.AlarmRingService
 import com.zohar.jarvis.alarm.AlarmScheduler
+import com.zohar.jarvis.brief.BriefRepo
 import com.zohar.jarvis.status.StatusReporter
 import com.zohar.jarvis.update.Updater
 import com.zohar.jarvis.util.Notifier
@@ -102,6 +103,7 @@ class LinkService : Service() {
                 this, d.optString("id").ifBlank { UUID.randomUUID().toString().take(8) },
                 d.optString("number"), d.optString("name"), d.optString("reason"),
             )
+            "brief.ready" -> scope.launch { BriefRepo.refresh(this@LinkService) }
             "say" -> {
                 val text = d.optString("text")
                 if (text.isNotBlank()) {

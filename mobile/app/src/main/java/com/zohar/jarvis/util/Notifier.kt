@@ -23,11 +23,17 @@ object Notifier {
     const val CH_FOCUS = "focus"
     const val CH_CALL = "call"
     const val CH_UPDATE = "update"
+    const val CH_BRIEF = "brief"
 
     const val ID_LINK = 1001
     const val ID_ALARM = 1002
     const val ID_CALL = 1003
     const val ID_UPDATE = 1004
+    const val ID_BRIEF = 1005
+
+    /** MainActivity extra: open straight into the morning brief. */
+    const val EXTRA_OPEN = "open"
+    const val OPEN_BRIEF = "brief"
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -43,6 +49,7 @@ object Notifier {
         }
         ch(CH_CALL, "Call requests", NotificationManager.IMPORTANCE_HIGH, "JARVIS asks to place a call")
         ch(CH_UPDATE, "Updates", NotificationManager.IMPORTANCE_DEFAULT, "New JARVIS versions")
+        ch(CH_BRIEF, "Morning brief", NotificationManager.IMPORTANCE_DEFAULT, "The daily brief, ready at 06:30")
     }
 
     private fun canPost(ctx: Context): Boolean =
@@ -79,6 +86,24 @@ object Notifier {
     fun focusNudge(ctx: Context, text: String) {
         post(ctx, 1010, CH_FOCUS, "Focus, sir", text, high = true)
         Overlay.show(ctx, text)
+    }
+
+    /** 06:30 "התדריך מוכן"; opens the brief. Lock screen shows only the title (the brief holds private data). */
+    fun brief(ctx: Context, issue: Int?) {
+        if (!canPost(ctx)) return
+        val intent = Intent(ctx, MainActivity::class.java).putExtra(EXTRA_OPEN, OPEN_BRIEF)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pi = PendingIntent.getActivity(ctx, ID_BRIEF, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val title = "התדריך מוכן"
+        val text = issue?.let { "גיליון $it מחכה לך." } ?: "הגיליון של הבוקר מחכה לך."
+        val pub = NotificationCompat.Builder(ctx, CH_BRIEF).setSmallIcon(R.drawable.ic_stat_jarvis).setContentTitle(title).build()
+        val n = NotificationCompat.Builder(ctx, CH_BRIEF)
+            .setSmallIcon(R.drawable.ic_stat_jarvis).setContentTitle(title).setContentText(text)
+            .setContentIntent(pi).setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(pub)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .build()
+        NotificationManagerCompat.from(ctx).notify(ID_BRIEF, n)
     }
 
     fun update(ctx: Context, versionName: String) = post(ctx, ID_UPDATE, CH_UPDATE, "Update available", "JARVIS $versionName is ready. Open the app to install.")

@@ -16,6 +16,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.zohar.jarvis.alarm.AlarmScheduler
+import com.zohar.jarvis.brief.BriefRepo
+import com.zohar.jarvis.brief.BriefScreen
+import com.zohar.jarvis.brief.BriefWorker
 import com.zohar.jarvis.link.LinkService
 import com.zohar.jarvis.link.Store
 import com.zohar.jarvis.link.Store.onboarded
@@ -24,15 +27,20 @@ import com.zohar.jarvis.ui.JarvisTheme
 import com.zohar.jarvis.ui.OnboardingScreen
 import com.zohar.jarvis.ui.PairScreen
 import com.zohar.jarvis.ui.parsePairUri
+import com.zohar.jarvis.util.Notifier
 
 private enum class Stage { ONBOARD, PAIR, HOME }
 
 class MainActivity : ComponentActivity() {
     private var deepLink by mutableStateOf<String?>(null)
+    /** Set by the 06:30 notification: open straight into the brief. */
+    private var openBrief by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         deepLink = intent?.dataString
+        openBrief = intent?.getStringExtra(Notifier.EXTRA_OPEN) == Notifier.OPEN_BRIEF
+        intent?.removeExtra(Notifier.EXTRA_OPEN) // a rotation must not reopen it
         setContent {
             JarvisTheme {
                 val ctx = LocalContext.current
@@ -66,12 +74,24 @@ class MainActivity : ComponentActivity() {
                     if (!com.zohar.jarvis.link.PairLink.deepLinkAllowed(Store.pairing(ctx) != null)) return@LaunchedEffect
                     prefill = parsePairUri(raw)
                 }
+                var showBrief by remember { mutableStateOf(false) }
+                LaunchedEffect(openBrief) { if (openBrief) { showBrief = true; openBrief = false } }
                 when (stage) {
                     Stage.ONBOARD -> OnboardingScreen(tick) { ctx.onboarded = true; stage = if (Store.pairing(ctx) == null) Stage.PAIR else Stage.HOME }
                     Stage.PAIR -> PairScreen(prefill = prefill, onPaired = { prefill = null; pair(it) })
                     Stage.HOME -> {
-                        DisposableEffect(Unit) { LinkService.start(ctx); AlarmScheduler.rescheduleAll(ctx); onDispose { } }
-                        HomeScreen(onRepair = { LinkService.stop(ctx); Store.clearPairing(ctx); stage = Stage.PAIR })
+                        DisposableEffect(Unit) {
+                            LinkService.start(ctx); AlarmScheduler.rescheduleAll(ctx); BriefWorker.ensureScheduled(ctx)
+                            onDispose { }
+                        }
+                        if (showBrief) {
+                            BriefScreen(onClose = { showBrief = false })
+                        } else {
+                            HomeScreen(
+                                onRepair = { LinkService.stop(ctx); Store.clearPairing(ctx); BriefRepo.clear(); stage = Stage.PAIR },
+                                onOpenBrief = { showBrief = true },
+                            )
+                        }
                     }
                 }
             }
@@ -81,5 +101,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         deepLink = intent.dataString
+        if (intent.getStringExtra(Notifier.EXTRA_OPEN) == Notifier.OPEN_BRIEF) openBrief = true
     }
 }

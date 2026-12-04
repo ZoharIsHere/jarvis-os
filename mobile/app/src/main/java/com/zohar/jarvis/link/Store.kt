@@ -13,31 +13,44 @@ data class StoredAlarm(val id: String, val atMs: Long, val label: String, val ki
 /** All persistent state. Pair key lives in EncryptedSharedPreferences (Android Keystore backed). */
 object Store {
     private const val FILE = "jarvis_secure"
+    private const val BRIEF_FILE = "jarvis_brief"
 
     @Volatile private var prefs: SharedPreferences? = null
+    @Volatile private var briefPrefs: SharedPreferences? = null
 
     private fun p(ctx: Context): SharedPreferences {
         prefs?.let { return it }
         synchronized(this) {
             prefs?.let { return it }
-            val app = ctx.applicationContext
-            fun open(): SharedPreferences {
-                val mk = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
-                return EncryptedSharedPreferences.create(
-                    app, FILE, mk,
-                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-                )
-            }
-            val created = try {
-                open()
-            } catch (e: Exception) {
-                // Keystore invalidated (restore, lockscreen reset): start clean, user re-pairs.
-                app.deleteSharedPreferences(FILE)
-                open()
-            }
-            prefs = created
-            return created
+            return openEncrypted(ctx, FILE).also { prefs = it }
+        }
+    }
+
+    /** The cached brief lives in its own encrypted file so the small hot prefs above stay small. */
+    private fun b(ctx: Context): SharedPreferences {
+        briefPrefs?.let { return it }
+        synchronized(this) {
+            briefPrefs?.let { return it }
+            return openEncrypted(ctx, BRIEF_FILE).also { briefPrefs = it }
+        }
+    }
+
+    private fun openEncrypted(ctx: Context, file: String): SharedPreferences {
+        val app = ctx.applicationContext
+        fun open(): SharedPreferences {
+            val mk = MasterKey.Builder(app).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+            return EncryptedSharedPreferences.create(
+                app, file, mk,
+                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+            )
+        }
+        return try {
+            open()
+        } catch (e: Exception) {
+            // Keystore invalidated (restore, lockscreen reset): start clean, user re-pairs.
+            app.deleteSharedPreferences(file)
+            open()
         }
     }
 
@@ -55,7 +68,43 @@ object Store {
 
     fun clearPairing(ctx: Context) {
         p(ctx).edit().remove("k").remove("u").remove("a").apply()
+        clearBrief(ctx)
     }
+
+    // ---- morning brief (decrypted data JSON, cached so the screen opens instantly offline) ----
+    fun saveBrief(ctx: Context, dataJson: String, fetchedAtMs: Long) {
+        b(ctx).edit().putString("data", dataJson).putLong("fetched", fetchedAtMs).apply()
+    }
+
+    fun cachedBrief(ctx: Context): String? = b(ctx).getString("data", null)
+    fun briefFetchedAt(ctx: Context): Long = b(ctx).getLong("fetched", 0L)
+
+    /** Local checklist ticks for one issue: item id -> done. Older issues are dropped. */
+    @Synchronized
+    fun briefChecks(ctx: Context, issue: Int): Map<String, Boolean> {
+        val o = JSONObject(b(ctx).getString("checks", "{}") ?: "{}")
+        if (o.optInt("issue", -1) != issue) return emptyMap()
+        val items = o.optJSONObject("items") ?: return emptyMap()
+        return items.keys().asSequence().associateWith { items.optBoolean(it) }
+    }
+
+    @Synchronized
+    fun setBriefCheck(ctx: Context, issue: Int, id: String, done: Boolean) {
+        val all = briefChecks(ctx, issue).toMutableMap(); all[id] = done
+        val items = JSONObject(); all.forEach { (k, v) -> items.put(k, v) }
+        b(ctx).edit().putString("checks", JSONObject().put("issue", issue).put("items", items).toString()).apply()
+    }
+
+    /** "<issue>|<generated_at>" of the last brief announced by the 06:30 notification. */
+    fun briefNotified(ctx: Context): String? = b(ctx).getString("notified", null)
+    fun setBriefNotified(ctx: Context, tag: String) { b(ctx).edit().putString("notified", tag).apply() }
+
+    fun clearBrief(ctx: Context) { b(ctx).edit().clear().apply() }
+
+    /** The brief asks for usage access once (Hebrew explanation screen); never again after that. */
+    var Context.usageAsked: Boolean
+        get() = p(this).getBoolean("usage_asked", false)
+        set(v) { p(this).edit().putBoolean("usage_asked", v).apply() }
 
     var Context.onboarded: Boolean
         get() = p(this).getBoolean("onboarded", false)

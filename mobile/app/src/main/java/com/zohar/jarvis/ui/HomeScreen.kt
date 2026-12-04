@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.collectAsState
 import androidx.core.content.ContextCompat
+import com.zohar.jarvis.brief.BriefRepo
 import com.zohar.jarvis.link.ChatLine
 import com.zohar.jarvis.link.LinkHub
 import com.zohar.jarvis.update.UpdateInfo
@@ -47,11 +49,12 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 @Composable
-fun HomeScreen(onRepair: () -> Unit) {
+fun HomeScreen(onRepair: () -> Unit, onOpenBrief: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val connected by LinkHub.connected.collectAsState()
     val chat by LinkHub.chat.collectAsState()
+    val brief by BriefRepo.state.collectAsState()
     var listening by remember { mutableStateOf(false) }
     var partial by remember { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
@@ -78,6 +81,7 @@ fun HomeScreen(onRepair: () -> Unit) {
         note = if (ok) "Microphone ready. Hold the reactor and speak." else "Without the microphone I can only read, sir."
     }
     LaunchedEffect(Unit) { update = withContext(Dispatchers.IO) { Updater.check() } }
+    LaunchedEffect(Unit) { BriefRepo.loadCached(ctx); BriefRepo.refresh(ctx) }
     LaunchedEffect(chat.size) { if (chat.isNotEmpty()) list.animateScrollToItem(chat.lastIndex) }
 
     Column(Modifier.fillMaxSize().background(Hud.Bg).padding(horizontal = 24.dp, vertical = 20.dp)) {
@@ -103,6 +107,17 @@ fun HomeScreen(onRepair: () -> Unit) {
                     }
                 }, color = Hud.Amber)
             }
+        }
+
+        // Entry to the morning brief (also the destination of the 06:30 notification).
+        Spacer(Modifier.height(12.dp))
+        Row(
+            Modifier.fillMaxWidth().border(1.dp, Hud.Hair).clickable(onClickLabel = "Open the daily brief", onClick = onOpenBrief)
+                .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("DAILY BRIEF" + (brief.brief?.issue?.let { "  ·  ISSUE $it" } ?: ""), style = Hud.Label.copy(color = Hud.Text))
+            Text("OPEN", style = Hud.Button)
         }
 
         Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
