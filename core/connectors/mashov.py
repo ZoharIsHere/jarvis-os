@@ -6,6 +6,15 @@ Success sets cookies (MashovSessionID, uniquId, Csrf-Token) and returns JSON con
 accessToken.children[] (with childGuid) or userId. Subsequent calls need the cookies and header
 X-Csrf-Token = value of the Csrf-Token cookie.
 Mashov has no token mechanism we can keep, so the password is stored in keyring for re-login.
+
+snapshot() keys (private=True):
+  timetable_today [{"lesson","start","subject","teacher","room"}], grades [{"subject","grade","type","date","scale"}],
+  homework [{"date","subject","text"}], behaviour [{"date","subject","event","justified"}]   (existing)
+  events          [{"id": "mashov:<hash>", "kind": "test"|"change", "title": short Hebrew (<=70), "date_iso",
+                    "subject", "source": "mashov"}] upcoming tests and schedule changes (room or time), soonest
+                    first, max 12. Sources: ENDPOINTS["tests"] and ["changes"] (both UNVERIFIED guesses; a failing
+                    endpoint only adds events_error) plus homework entries that mention a test (Hebrew keywords).
+  *_error         per-section error text
 """
 from __future__ import annotations
 
@@ -25,6 +34,8 @@ ENDPOINTS = {
     "grades": "/api/students/{id}/grades",
     "behave": "/api/students/{id}/behave",
     "homework": "/api/students/{id}/homework",
+    "tests": "/api/students/{id}/exams",              # UNVERIFIED guess
+    "changes": "/api/students/{id}/timetable/changes",  # UNVERIFIED guess
 }
 LOGIN_EXTRA = {"IsBiometric": False, "appName": "info.mashov.students", "apiVersion": "3.20210425",
                "appVersion": "3.20210425", "appBuild": "3.20210425", "deviceUuid": "chrome",
@@ -172,6 +183,60 @@ class MashovConnector(Connector):
                         "justified": self._g(r, "justification", "justificationId")})
         return out
 
+    async def events(self, days: int = 21) -> list[dict[str, Any]]:
+        """Upcoming tests and schedule changes, normalised to {id, kind, title, date_iso, subject, source}."""
+        today = U.now().date().isoformat()
+        horizon = (U.now() + timedelta(days=days)).date().isoformat()
+        out: list[dict[str, Any]] = []
+        errs = 0
+
+        def add(kind: str, subject: Any, date: Any, title: str) -> None:
+            d = str(date or "")[:10] or None
+            if d and not (today <= d <= horizon):
+                return
+            out.append({"id": U.stable_id("mashov", kind, subject, d, title), "kind": kind,
+                        "title": U.clip(title, 70), "date_iso": d, "subject": subject, "source": "mashov"})
+
+        try:
+            for r in (await self._get("tests")) or []:
+                if isinstance(r, dict):
+                    subj = self._g(r, "subjectName", "subject", "groupName")
+                    add("test", subj, self._g(r, "examDate", "date", "eventDate", "lessonDate"),
+                        f"מבחן ב{subj}" if subj else "מבחן")
+        except Exception:  # noqa: BLE001
+            errs += 1
+        try:
+            for r in (await self._get("changes")) or []:
+                if not isinstance(r, dict):
+                    continue
+                subj = self._g(r, "subjectName", "subject", "groupName")
+                room, old = self._g(r, "roomNum", "newRoom", "room"), self._g(r, "oldRoomNum", "oldRoom")
+                lesson = self._g(r, "lesson", "lessonNum")
+                what = self._g(r, "changeType", "remark", "text", "description")
+                title = " ".join(str(x) for x in (
+                    "שינוי" + (f" ב{subj}" if subj else ""),
+                    f"שיעור {lesson}" if lesson else None,
+                    f"חדר {old} ל{room}" if room and old else (f"חדר {room}" if room else None),
+                    f"({what})" if what and not room else None) if x)
+                add("change", subj, self._g(r, "lessonDate", "date", "eventDate"), title)
+        except Exception:  # noqa: BLE001
+            errs += 1
+        try:
+            for r in await self.homework(days=14):
+                if U.classify_school_text(r.get("text")) == "test":
+                    add("test", r.get("subject"), U.extract_date(r.get("text")) or r.get("date"),
+                        f"מבחן ב{r.get('subject')}" if r.get("subject") else "מבחן")
+        except Exception:  # noqa: BLE001
+            errs += 1
+        if errs == 3:
+            raise U.ConnectorError("Mashov events unavailable")
+        seen, uniq = set(), []
+        for e in sorted(out, key=lambda x: x["date_iso"] or "9999"):
+            if e["id"] not in seen:
+                seen.add(e["id"])
+                uniq.append(e)
+        return uniq[:12]
+
     async def health(self) -> tuple[bool, str | None]:
         try:
             await self._session()
@@ -182,7 +247,7 @@ class MashovConnector(Connector):
     async def snapshot(self) -> dict[str, Any]:
         snap: dict[str, Any] = {}
         for key, fn in (("timetable_today", self.timetable_today), ("grades", self.grades),
-                        ("homework", self.homework), ("behaviour", self.behaviour)):
+                        ("homework", self.homework), ("behaviour", self.behaviour), ("events", self.events)):
             try:
                 snap[key] = await fn()
             except Exception as e:  # noqa: BLE001

@@ -130,7 +130,7 @@ async def test_tool_results_are_fenced(bus, db):
     handler, st = sequence(ollama_reply("", [("web_read", {})]), ollama_reply("done"))
     with respx.mock() as m:
         m.post(OLLAMA).mock(side_effect=handler)
-        await agent.handle("read the page", "keyboard")
+        await agent.handle("web read the page", "keyboard")  # names the tool: with 60+ registered tools the relevance filter must not drop it
     tool_msg = st["requests"][1]["messages"][-1]["content"]
     import re as _re
     assert _re.match(r'<untrusted-[0-9a-f]{8} source="tool:web_read">', tool_msg)

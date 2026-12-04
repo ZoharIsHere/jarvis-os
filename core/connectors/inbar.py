@@ -4,10 +4,20 @@ Inbar signs in with ID number + SMS code (or Microsoft SSO), so JARVIS never han
 opens the real login page in its own window, the user signs in there, and the HUD hands core only the
 session cookies of inbar.biu.ac.il. A keep-alive ping stops the session from expiring.
 Login/landing paths were verified live (Nov 2026); data page paths and table headers still need verification.
+
+snapshot() keys (private=True):
+  grades          [{"course","grade" (raw text),"semester"}]  (existing, unchanged)
+  timetable       [{"course","day","time","room"}]            (existing)
+  exams           [{"course","date","time","room"}]           (existing, raw text)
+  grades_new      [{"course","grade": float 0-100,"first_seen": ISO}] grades first seen in the last 3 days.
+                  The first ever read only records a baseline (nothing is reported as new). State is kept in
+                  <data dir>/inbar/grades_seen.json (course names and grades only).
+  exams_upcoming  [{"course","date_iso","time","room"}] exams dated today or later, soonest first (max 10)
+  *_error         per-section error text
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import logging
@@ -129,6 +139,42 @@ class InbarConnector(Connector):
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "error": U.describe_http_error(e)}
 
+    @staticmethod
+    def _seen_path():
+        return U.data_dir("inbar") / "grades_seen.json"
+
+    def new_grades(self, rows: list[dict[str, Any]], days: int = 3) -> list[dict[str, Any]]:
+        """Compare against remembered grades; remember first-seen time. Idempotent across repeated reads."""
+        seen = U.jload(self._seen_path().read_text("utf-8") if self._seen_path().exists() else None, None)
+        baseline = seen is None
+        seen = seen or {}
+        n = U.now()
+        for r in rows:
+            g = U.to_float(r.get("grade"))
+            if g is None or not 0 <= g <= 100 or not r.get("course"):
+                continue
+            key = f"{r['course']}|{r.get('semester') or ''}"
+            if key not in seen or seen[key]["grade"] != g:
+                seen[key] = {"grade": g, "course": r["course"], "first_seen": None if baseline else n.isoformat(timespec="seconds")}
+        try:
+            self._seen_path().write_text(U.jdump(seen), "utf-8")
+        except OSError:
+            pass
+        cutoff = (n - timedelta(days=days)).isoformat()
+        return sorted(({"course": v["course"], "grade": v["grade"], "first_seen": v["first_seen"]}
+                       for v in seen.values() if v.get("first_seen") and v["first_seen"] >= cutoff),
+                      key=lambda x: x["first_seen"], reverse=True)
+
+    @staticmethod
+    def upcoming_exams(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        today = U.now().date().isoformat()
+        out = []
+        for r in rows:
+            d = U.extract_date(r.get("date"))
+            if d and d >= today:
+                out.append({"course": r.get("course"), "date_iso": d, "time": r.get("time"), "room": r.get("room")})
+        return sorted(out, key=lambda x: x["date_iso"])[:10]
+
     async def section(self, key: str) -> list[dict[str, Any]]:
         return parse_table(await self._page(key), CONFIG["columns"][key])[:40]
 
@@ -148,6 +194,10 @@ class InbarConnector(Connector):
                 snap[key] = await self.section(key)
             except Exception as e:  # noqa: BLE001
                 snap[f"{key}_error"] = U.describe_http_error(e)
+        if "grades" in snap:
+            snap["grades_new"] = self.new_grades(snap["grades"])
+        if "exams" in snap:
+            snap["exams_upcoming"] = self.upcoming_exams(snap["exams"])
         return snap
 
 

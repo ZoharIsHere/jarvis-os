@@ -1,4 +1,21 @@
-"""Notion connector (API version 2025-09-03: databases own one or more *data sources*)."""
+"""Notion connector (API version 2025-09-03: databases own one or more *data sources*). private=False.
+
+snapshot() keys:
+  date                    YYYY-MM-DD
+  tasks_today_or_overdue  [{"id": page_id, "title", "due", "status", "done": False, "source", "url", "kind",
+                          "overdue"}] open items dated today or earlier (max 25)
+  overdue_count           int
+  checklist               [{"id": page_id, "label", "kind": "habit"|"task", "done": bool}] for the brief:
+                          every open item dated today or earlier plus items dated today that are already done
+                          (max 30, habits first). Page ids are bare Notion ids; the brief prefixes "notion:".
+  projects                [{"id","title","url"}]
+  *_error                 tasks_error / projects_error when that part failed
+Habit detection: a task is kind "habit" when its data source name, or the value of any select / multi-select
+property on the page, contains habit / habits / הרגל / הרגלים / routine / שגרה. Everything else is "task".
+
+Setting done state: `await set_task_done(page_id, done=True)` (plain function for the brief module, no confirm,
+the caller owns consent) and tool `notion_set_task_done` (CONFIRM tier, for the brain).
+"""
 from __future__ import annotations
 
 import asyncio
@@ -17,6 +34,7 @@ NOTION_VERSION = "2025-09-03"
 DONE_NAMES = {"done", "complete", "completed", "finished", "הושלם", "בוצע", "סיום", "גמור", "הסתיים"}
 DONE_GROUPS = {"complete", "completed", "done"}
 PROJECT_WORDS = ("project", "projects", "פרויקט", "פרויקטים", "hub")
+HABIT_WORDS = ("habit", "הרגל", "routine", "שגרה")
 
 
 class NotionConnector(Connector):
@@ -73,8 +91,11 @@ class NotionConnector(Connector):
         """Pick title/date/status|checkbox props. Returns None if not a task-like source."""
         props = ds.get("properties") or {}
         title = date = status = check = None
+        tags: list[str] = []
         for name, p in props.items():
             t = p.get("type")
+            if t in ("select", "multi_select"):
+                tags.append(name)
             if t == "title":
                 title = name
             elif t == "date" and date is None:
@@ -94,11 +115,16 @@ class NotionConnector(Connector):
                     done |= {opts.get(i, "").lower() for i in g.get("option_ids", [])}
             done = {d.lower() for d in done}
             options = [o.get("name", "") for o in cfg.get("options", [])]
+            # option to restore when un-ticking: first option of the "to_do" group, else first non-done option
+            todo_ids = [i for g in cfg.get("groups", []) if g.get("name", "").lower().replace(" ", "_") in ("to_do", "todo", "not_started")
+                        for i in g.get("option_ids", [])]
+            reopen = next((opts[i] for i in todo_ids if i in opts), None) or \
+                next((o for o in options if o.lower() not in done), None)
         else:
-            options = []
+            options, reopen = [], None
         return {"id": ds["id"], "name": NotionConnector._title(ds) or "Untitled", "title": title,
                 "date": date, "status": status, "checkbox": check, "done": sorted(done),
-                "options": options}
+                "options": options, "reopen": reopen, "tags": tags}
 
     async def discover(self, force: bool = False) -> list[dict[str, Any]]:
         if self._sources is not None and not force:
@@ -133,10 +159,24 @@ class NotionConnector(Connector):
         elif src["checkbox"]:
             done = bool((props.get(src["checkbox"]) or {}).get("checkbox"))
             status = "done" if done else "open"
+        habit_text = [src["name"]]
+        for tn in src.get("tags", []):
+            sel = props.get(tn) or {}
+            if sel.get("type") == "select":
+                habit_text.append((sel.get("select") or {}).get("name", ""))
+            else:
+                habit_text += [o.get("name", "") for o in sel.get("multi_select", [])]
+        kind = "habit" if any(w in t.lower() for t in habit_text for w in HABIT_WORDS) else "task"
         return {"id": page.get("id"), "title": U.clip(title, 160), "due": d.get("start"),
-                "status": status, "done": done, "source": src["name"], "url": page.get("url")}
+                "status": status, "done": done, "source": src["name"], "url": page.get("url"), "kind": kind}
 
     async def tasks(self, scope: str = "today", limit: int = 30) -> list[dict[str, Any]]:
+        """Open tasks only (existing behaviour)."""
+        out = [t for t in await self._collect(scope) if not t["done"]]
+        return out[:limit]
+
+    async def _collect(self, scope: str = "today") -> list[dict[str, Any]]:
+        """All items (open and done) dated on or before the scope end, sorted by due date."""
         today = U.now().date()
         if scope == "week":
             flt = {"date": {"on_or_before": (today + timedelta(days=7)).isoformat()}}
@@ -148,13 +188,11 @@ class NotionConnector(Connector):
                     "sorts": [{"property": src["date"], "direction": "ascending"}]}
             res = await self._req("POST", f"/v1/data_sources/{src['id']}/query", body)
             for pg in res.get("results", []):
-                t = self._page_task(pg, src)
-                if not t["done"]:
-                    out.append(t)
+                out.append(self._page_task(pg, src))
         out.sort(key=lambda t: t["due"] or "9999")
         for t in out:
-            t["overdue"] = bool(t["due"]) and t["due"][:10] < today.isoformat()
-        return out[:limit]
+            t["overdue"] = bool(t["due"]) and t["due"][:10] < today.isoformat() and not t["done"]
+        return out
 
     async def projects(self, limit: int = 10) -> list[dict[str, Any]]:
         res = await self._req("POST", "/v1/search", {
@@ -177,9 +215,15 @@ class NotionConnector(Connector):
     async def snapshot(self) -> dict[str, Any]:
         snap: dict[str, Any] = {"date": U.now().date().isoformat()}
         try:
-            tasks = await self.tasks("today", 25)
+            allt = await self._collect("today")
+            today = U.now().date().isoformat()
+            tasks = [t for t in allt if not t["done"]][:25]
             snap["tasks_today_or_overdue"] = tasks
             snap["overdue_count"] = sum(1 for t in tasks if t.get("overdue"))
+            keep = [t for t in allt if not t["done"] or (t["due"] or "")[:10] == today]
+            keep.sort(key=lambda t: t["kind"] != "habit")
+            snap["checklist"] = [{"id": t["id"], "label": t["title"], "kind": t["kind"], "done": t["done"]}
+                                 for t in keep[:30]]
         except Exception as e:
             snap["tasks_error"] = U.describe_http_error(e)
         try:
@@ -247,6 +291,42 @@ async def notion_add_task(title: str, due: str | None = None, data_source_id: st
         return {"ok": True, "id": res.get("id"), "url": res.get("url"), "source": src["name"]}
     except Exception as e:
         return {"ok": False, "error": U.describe_http_error(e)}
+
+
+async def set_task_done(page_id: str, done: bool = True) -> dict[str, Any]:
+    """Tick (done=True) or untick a task/habit page. Plain function: no confirmation here, the caller owns consent
+    (the phone tap for the brief, or the CONFIRM-tier tool below). Never raises; returns {"ok", "done"|"error"}."""
+    try:
+        page = await notion._req("GET", f"/v1/pages/{page_id}")
+        parent = (page.get("parent") or {}).get("data_source_id")
+        src = next((s for s in await notion.discover() if s["id"] == parent), None)
+        if not src:
+            raise U.ConnectorError("task is not in a discovered task database")
+        if src["status"]:
+            if done:
+                name = next((o for o in src["options"] if o.lower() == "done"), None) or \
+                    next((o for o in src["options"] if o.lower() in src["done"]), None)
+            else:
+                name = src.get("reopen")
+            if not name:
+                raise U.ConnectorError("no matching status option")
+            props = {src["status"]: {"status": {"name": name}}}
+        else:
+            props = {src["checkbox"]: {"checkbox": bool(done)}}
+        await notion._req("PATCH", f"/v1/pages/{page_id}", {"properties": props})
+        return {"ok": True, "done": bool(done)}
+    except Exception as e:
+        return {"ok": False, "error": U.describe_http_error(e)}
+
+
+@tool(name="notion_set_task_done", tier=Tier.CONFIRM, private=False,
+      description="Mark a Notion task or habit done (done=true) or not done (done=false). Needs the page id "
+                  "from notion_get_tasks or the brief checklist.",
+      schema={"type": "object", "properties": {"page_id": {"type": "string"}, "done": {"type": "boolean"}},
+              "required": ["page_id"]},
+      summary=lambda a: f"Mark Notion item {a.get('page_id')} as {'done' if a.get('done', True) else 'not done'}")
+async def notion_set_task_done(page_id: str, done: bool = True, **_: Any) -> dict[str, Any]:
+    return await set_task_done(page_id, done)
 
 
 @tool(name="notion_update_task_status", tier=Tier.CONFIRM, private=False,

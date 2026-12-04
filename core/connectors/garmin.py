@@ -1,6 +1,16 @@
 """Garmin Connect connector (private). Uses the `garminconnect` lib (sync) via asyncio.to_thread.
 
 Only OAuth/DI tokens are stored (in <data dir>/garmin/), never the password.
+
+snapshot() keys (private=True):
+  date                 YYYY-MM-DD
+  sleep                {"score": int|None, "hours": float|None, "minutes": int|None,
+                        "start": "HH:MM"|None, "end": "HH:MM"|None, "deep_min", "rem_min"}
+                       last night's sleep (the session that ended today); start/end in Israel time.
+  body_battery         {"now", "high", "low", "at_wake"}  (at_wake = value when the watch detected waking)
+  resting_hr, stress_avg, steps, hrv {"last_night_avg","status"}, training_readiness {"score","level"},
+  activities_7d        [{"name","type","start","km","min","avg_hr","kcal"}]
+Keys are absent when Garmin returned nothing for them.
 """
 from __future__ import annotations
 
@@ -35,6 +45,19 @@ def _is_rate_limit(e: BaseException) -> bool:
 def _is_auth(e: BaseException) -> bool:
     n = type(e).__name__.lower()
     return "authentication" in n or "401" in str(e) or "invalid" in str(e).lower() and "credential" in str(e).lower()
+
+
+def _ts_hhmm(dto: dict[str, Any], gmt_key: str, local_key: str) -> str | None:
+    """Garmin gives epoch ms. The GMT key is real UTC; the 'Local' key is the wall clock encoded as if UTC."""
+    from datetime import datetime, timezone
+    try:
+        if dto.get(gmt_key):
+            return U.hhmm(datetime.fromtimestamp(dto[gmt_key] / 1000, tz=timezone.utc))
+        if dto.get(local_key):
+            return datetime.fromtimestamp(dto[local_key] / 1000, tz=timezone.utc).strftime("%H:%M")
+    except (TypeError, ValueError, OSError, OverflowError):
+        pass
+    return None
 
 
 def _save_tokens(api: Any, tokdir: Path) -> None:
@@ -149,6 +172,9 @@ class GarminConnector(Connector):
             score = (((d.get("sleepScores") or {}).get("overall")) or {}).get("value")
             secs = d.get("sleepTimeSeconds") or 0
             out["sleep"] = {"score": score, "hours": round(secs / 3600, 2) if secs else None,
+                            "minutes": round(secs / 60) if secs else None,
+                            "start": _ts_hhmm(d, "sleepStartTimestampGMT", "sleepStartTimestampLocal"),
+                            "end": _ts_hhmm(d, "sleepEndTimestampGMT", "sleepEndTimestampLocal"),
                             "deep_min": round((d.get("deepSleepSeconds") or 0) / 60),
                             "rem_min": round((d.get("remSleepSeconds") or 0) / 60)}
         us = self._safe(api.get_user_summary, today) or {}
@@ -157,7 +183,8 @@ class GarminConnector(Connector):
             out["stress_avg"] = us.get("averageStressLevel")
             out["body_battery"] = {"now": us.get("bodyBatteryMostRecentValue"),
                                    "high": us.get("bodyBatteryHighestValue"),
-                                   "low": us.get("bodyBatteryLowestValue")}
+                                   "low": us.get("bodyBatteryLowestValue"),
+                                   "at_wake": us.get("bodyBatteryAtWakeTime")}
             out["steps"] = us.get("totalSteps")
         hrv = self._safe(api.get_hrv_data, today) or {}
         hs = hrv.get("hrvSummary") or {}

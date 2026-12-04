@@ -4,7 +4,7 @@ from __future__ import annotations
 import importlib
 import logging
 
-MODULES = ["notion", "garmin", "calendar", "lemida", "mashov", "inbar", "realit", "weather"]
+MODULES = ["notion", "garmin", "calendar", "lemida", "mashov", "inbar", "realit", "weather", "gmail"]
 
 
 def load_all() -> None:

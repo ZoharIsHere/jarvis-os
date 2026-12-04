@@ -87,3 +87,58 @@ def to_float(v: Any) -> float | None:
         return float(str(v).replace("%", "").strip())
     except Exception:
         return None
+
+
+# ---------------------------------------------------------------- brief helpers
+_DATE_RE = re.compile(r"(?<!\d)(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?(?!\d)")
+
+
+def hhmm(dt: datetime | None) -> str | None:
+    """'HH:MM' in Israel time, or None."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=TZ)
+    return dt.astimezone(TZ).strftime("%H:%M")
+
+
+def extract_date(text: Any, today: datetime | None = None) -> str | None:
+    """First dd/mm[/yy[yy]] or dd.mm[.yy] found in free text -> 'YYYY-MM-DD'.
+    Without a year, the next occurrence on or after (today - 30 days) is used. Invalid dates -> None."""
+    from datetime import date, timedelta
+    today = today or now()
+    for m in _DATE_RE.finditer(str(text or "")):
+        d, mo, y = int(m.group(1)), int(m.group(2)), m.group(3)
+        try:
+            if y:
+                yy = int(y)
+                yy += 2000 if yy < 100 else 0
+                return date(yy, mo, d).isoformat()
+            cand = date(today.year, mo, d)
+            if cand < (today - timedelta(days=30)).date():
+                cand = date(today.year + 1, mo, d)
+            return cand.isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+TEST_WORDS = ("מבחן", "מבחנים", "בוחן", "בחינה", "בגרות", "מבדק", "מועד ")
+CHANGE_WORDS = ("שינוי", "שינויים", "ביטול", "מבוטל", "בוטל", "הוחלף", "החלפה", "מילוי מקום", "העברה",
+                "הועבר", "מעבר לחדר", "מתקיים בחדר", "יתקיים בחדר", "הקדמה", "דחייה", "נדחה", "נדחית")
+
+
+def classify_school_text(text: Any) -> str | None:
+    """'test' | 'change' | None, by Hebrew keywords. Tests win over changes (a moved test is still a test)."""
+    t = str(text or "")
+    if any(w in t for w in TEST_WORDS):
+        return "test"
+    if any(w in t for w in CHANGE_WORDS):
+        return "change"
+    return None
+
+
+def stable_id(prefix: str, *parts: Any) -> str:
+    import hashlib
+    h = hashlib.sha1("|".join(str(p) for p in parts).encode("utf-8")).hexdigest()[:10]
+    return f"{prefix}:{h}"

@@ -1,4 +1,12 @@
-"""Gymnasia Realit public website scraper. No secrets. UNVERIFIED selectors/paths - tolerates failure."""
+"""Gymnasia Realit public website scraper. No secrets. UNVERIFIED selectors/paths - tolerates failure.
+
+snapshot() keys (public):
+  announcements  [{"title","date","url"}]  latest items (existing)
+  events         [{"id": "realit:<hash>", "kind": "test"|"change", "title": short Hebrew (<=70), "date_iso": str|None,
+                   "url", "source": "realit"}]  announcements that mention a test or a schedule change (Hebrew
+                   keywords, see _util.classify_school_text); date_iso is parsed from the title when it holds a date.
+  error          only when the site failed
+"""
 from __future__ import annotations
 
 from typing import Any
@@ -59,6 +67,18 @@ class RealitConnector(Connector):
                 out.extend(parse_items(r.text, CONFIG["base"]))
         return out[: CONFIG["max_items"]]
 
+    @staticmethod
+    def events(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        out = []
+        for it in items:
+            kind = U.classify_school_text(it.get("title"))
+            if kind:
+                out.append({"id": U.stable_id("realit", it.get("title"), it.get("url")), "kind": kind,
+                            "title": U.clip(it.get("title"), 70),
+                            "date_iso": U.extract_date(it.get("title")) or U.extract_date(it.get("date")),
+                            "url": it.get("url"), "source": "realit"})
+        return out
+
     async def health(self) -> tuple[bool, str | None]:
         try:
             async with U.client() as c:
@@ -70,7 +90,8 @@ class RealitConnector(Connector):
 
     async def snapshot(self) -> dict[str, Any]:
         try:
-            return {"announcements": await self.announcements()}
+            items = await self.announcements()
+            return {"announcements": items, "events": self.events(items)}
         except Exception as e:  # noqa: BLE001
             return {"announcements": [], "error": U.describe_http_error(e)}
 

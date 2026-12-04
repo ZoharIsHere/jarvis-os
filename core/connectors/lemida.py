@@ -35,6 +35,7 @@ _COOKIE_RE = re.compile(r"^MoodleSession[A-Za-z0-9_]*=[^;\s,]{8,512}$")
 _SESSKEY_RES = (re.compile(r'"sesskey"\s*:\s*"([A-Za-z0-9]{6,32})"'),
                 re.compile(r'name="sesskey"\s+value="([A-Za-z0-9]{6,32})"'),
                 re.compile(r'[?&]sesskey=([A-Za-z0-9]{6,32})'))
+_USERID_RE = re.compile(r'"userId"\s*:\s*(\d+)')
 _EXPIRED_CODES = {"servicerequireslogin", "requireloginerror", "invalidsesskey", "sessiontimedout", "notloggedin"}
 
 
@@ -124,6 +125,9 @@ class LemidaConnector(Connector):
         if not key:
             raise SessionExpired("Lemida page had no sesskey (not signed in?)")
         self._persist_rotation(c)
+        mu = _USERID_RE.search(r.text)
+        if mu:
+            self._userid = int(mu.group(1))
         return key
 
     def _session_client(self) -> httpx.AsyncClient:
@@ -212,6 +216,9 @@ class LemidaConnector(Connector):
         return not self.token() and bool(self.session_cookie())
 
     async def userid(self) -> int:
+        if self._userid is None and self._use_session():
+            async with self._session_client() as c:
+                await self._fetch_sesskey(c)
         if self._userid is None:
             self._userid = int((await self._ws("core_webservice_get_site_info"))["userid"])
         return self._userid
@@ -247,11 +254,69 @@ class LemidaConnector(Connector):
         for e in (res or {}).get("events", []):
             ts = e.get("timesort") or e.get("timestart")
             due = datetime.fromtimestamp(ts, U.TZ) if ts else None
-            out.append({"name": U.clip(e.get("name"), 120), "course": U.clip((e.get("course") or {}).get("fullname"), 80),
+            act = e.get("action") or {}
+            out.append({"id": e.get("id"), "name": U.clip(e.get("name"), 120),
+                        "course": U.clip((e.get("course") or {}).get("fullname"), 80),
+                        "course_id": (e.get("course") or {}).get("id"),
                         "due": due.isoformat(timespec="minutes") if due else None,
-                        "action": (e.get("action") or {}).get("name"), "url": e.get("url")})
+                        "due_iso": due.isoformat(timespec="seconds") if due else None,
+                        "action": act.get("name"), "url": _abs(act.get("url") or e.get("url"))})
         out.sort(key=lambda x: x["due"] or "9999")
         return out
+
+    async def replies(self, limit: int = 8) -> list[dict[str, Any]]:
+        """Unread private messages and unread forum notifications addressed to the user."""
+        uid = await self.userid()
+        out: list[dict[str, Any]] = []
+        errs = 0
+        try:
+            data = await self._call("core_message_get_conversations", userid=uid, limitfrom=0, limitnum=10,
+                                    type=None, favourites=None, mergeself=True)
+            for cv in (data or {}).get("conversations", []):
+                if not (cv.get("unreadcount") or 0):
+                    continue
+                msgs = cv.get("messages") or []
+                last = msgs[-1] if msgs else {}
+                others = [m for m in cv.get("members", []) if m.get("id") != uid]
+                who = (others[0].get("fullname") if others else None) or cv.get("name") or ""
+                ts = last.get("timecreated")
+                out.append({"id": f"lemida:msg:{cv.get('id')}", "kind": "message", "from": U.clip(who, 60),
+                            "title": U.clip(cv.get("name") or who, 80), "summary": U.clip(_strip(last.get("text") or ""), 160),
+                            "when_iso": datetime.fromtimestamp(ts, U.TZ).isoformat(timespec="minutes") if ts else None,
+                            "url": f"{BASE}/message/index.php?id={others[0].get('id')}" if others and others[0].get("id")
+                            else f"{BASE}/message/index.php"})
+        except SessionExpired:
+            raise
+        except Exception as e:  # noqa: BLE001
+            errs += 1
+            log.info("lemida conversations failed: %s", U.describe_http_error(e))
+        try:
+            data = await self._call("message_popup_get_popup_notifications", useridto=uid, limit=20, offset=0)
+            for nt in (data or {}).get("notifications", []):
+                if nt.get("read") or "forum" not in str(nt.get("component") or nt.get("eventtype") or ""):
+                    continue
+                ts = nt.get("timecreated")
+                out.append({"id": f"lemida:forum:{nt.get('id')}", "kind": "forum",
+                            "from": U.clip(nt.get("userfromfullname"), 60),
+                            "title": U.clip(nt.get("subject") or nt.get("shortenedsubject"), 100),
+                            "summary": U.clip(_strip(nt.get("smallmessage") or ""), 160),
+                            "when_iso": datetime.fromtimestamp(ts, U.TZ).isoformat(timespec="minutes") if ts else None,
+                            "url": _abs(nt.get("contexturl"))})
+        except SessionExpired:
+            raise
+        except Exception as e:  # noqa: BLE001
+            errs += 1
+            log.info("lemida notifications failed: %s", U.describe_http_error(e))
+        if errs == 2:
+            raise U.ConnectorError("Lemida messages unavailable")
+        out.sort(key=lambda r: r["when_iso"] or "", reverse=True)
+        return out[:limit]
+
+    async def _call(self, fn: str, **args: Any) -> Any:
+        """Same Moodle function through the session (AJAX) or the webservice token, whichever is linked."""
+        if self._use_session():
+            return await self._ajax(fn, **args)
+        return await self._ws(fn, **{k: v for k, v in args.items() if v is not None})
 
     async def grades(self) -> list[dict[str, Any]]:
         if self._use_session():
@@ -325,12 +390,25 @@ class LemidaConnector(Connector):
 
     async def snapshot(self) -> dict[str, Any]:
         snap: dict[str, Any] = {}
-        for key, fn in (("courses", self.courses), ("deadlines", self.deadlines), ("grades", self.grades)):
+        for key, fn in (("courses", self.courses), ("deadlines", self.deadlines), ("grades", self.grades),
+                        ("replies", self.replies)):
             try:
                 snap[key] = await fn()
             except Exception as e:  # noqa: BLE001
                 snap[f"{key}_error"] = U.describe_http_error(e)
+        prog = {c["id"]: c.get("progress") for c in snap.get("courses", []) if c.get("id") is not None}
+        snap["deadlines"] = [{**d, "course_progress_pct": prog.get(d.get("course_id"))}
+                             for d in snap.get("deadlines", [])[:15]]
+        if "deadlines" in snap and not snap["deadlines"] and "deadlines_error" in snap:
+            snap.pop("deadlines")
         return snap
+
+
+def _abs(u: Any) -> str | None:
+    u = str(u or "")
+    if not u:
+        return None
+    return u if u.startswith("http") else BASE + (u if u.startswith("/") else "/" + u)
 
 
 def _clean_cookie(raw: Any) -> str:
@@ -379,6 +457,13 @@ async def _wrap(fn, key: str, **kw: Any) -> dict[str, Any]:
       schema={"type": "object", "properties": {"days": {"type": "integer"}}})
 async def lemida_deadlines(days: int = 30, **_: Any) -> dict[str, Any]:
     return await _wrap(lemida.deadlines, "deadlines", days=int(days))
+
+
+@tool(name="lemida_replies", tier=Tier.SAFE, private=True,
+      description="Unread Lemida private messages and forum replies addressed to the user, with links.",
+      schema={"type": "object", "properties": {}})
+async def lemida_replies(**_: Any) -> dict[str, Any]:
+    return await _wrap(lemida.replies, "replies")
 
 
 @tool(name="lemida_courses", tier=Tier.SAFE, private=True,

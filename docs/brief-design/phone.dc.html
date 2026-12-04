@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>JARVIS daily brief, phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Hebrew:wght@400;500;700&amp;family=Tomorrow:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{text-underline-offset:3px}
+.needle{transform-box:view-box;transform-origin:180px 180px;animation:sw 1.6s cubic-bezier(.16,1,.3,1) .2s both}@keyframes sw{from{transform:rotate(0)}to{transform:rotate(108.75deg)}}
+.lock{animation:lk 900ms cubic-bezier(.16,1,.3,1) .5s both}@keyframes lk{from{opacity:0;transform:scale(1.06)}to{opacity:1;transform:none}}
+.wv{animation:wv 700ms ease-in-out infinite alternate}@keyframes wv{from{transform:scaleY(.25)}to{transform:scaleY(1)}}
+.more{animation:mo 320ms cubic-bezier(.16,1,.3,1)}@keyframes mo{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.btn{transition:opacity 150ms,transform 120ms}.btn:active{transform:scale(.97)}@media (hover:hover){.btn:hover{opacity:.85}}
+.btn:focus-visible,a:focus-visible{outline:2px solid #45D0F5;outline-offset:3px}
+p{text-wrap:pretty}h1,h2,h3{text-wrap:balance}
+@media (prefers-reduced-motion:reduce){.needle,.lock,.wv,.more{animation:none}.needle{transform:rotate(108.75deg)}}
+</style>
+</helmet>
+<div dir="rtl" style="width:390px;min-height:3600px;box-sizing:border-box;background:#07090C;color:#E6EDF2;font-family:'IBM Plex Sans Hebrew',sans-serif;padding:22px 20px 44px">
+
+<sc-if value="{{notReading}}" hint-placeholder-val="{{true}}">
+  <header>
+    <div dir="ltr" style="display:flex;justify-content:space-between;align-items:baseline;font-family:'Tomorrow',sans-serif">
+      <span style="font-weight:700;font-size:26px;letter-spacing:.22em">J.A.R.V.I.S</span>
+      <span style="font-weight:500;font-size:13px;color:#45D0F5">DAILY BRIEF</span>
+    </div>
+    <div style="margin-top:6px;font-size:15px;color:#A9B4BE">התדריך של הבוקר, ערוך במיוחד בשבילך.</div>
+    <div dir="ltr" style="margin-top:14px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid #1A212A;border-bottom:1px solid #1A212A;font-family:'Tomorrow';text-align:left">
+      <div style="padding:8px 0"><div style="font-size:12px;color:#8B96A1">ISSUE</div><div style="font-size:15px;font-weight:600">112</div></div>
+      <div style="padding:8px 0 8px 10px;border-left:1px solid #1A212A"><div style="font-size:12px;color:#8B96A1">DATE</div><div style="font-size:15px;font-weight:600">04.12</div></div>
+      <div style="padding:8px 0 8px 10px;border-left:1px solid #1A212A"><div style="font-size:12px;color:#8B96A1">LOCAL</div><div style="font-size:15px;font-weight:600;color:#45D0F5">07:15</div></div>
+      <div style="padding:8px 0 8px 10px;border-left:1px solid #1A212A"><div style="font-size:12px;color:#8B96A1">READ</div><div style="font-size:15px;font-weight:600">4 MIN</div></div>
+    </div>
+  </header>
+
+  <figure style="margin:6px 0 0;height:230px;display:flex;align-items:center;justify-content:center;perspective:900px">
+    <svg width="340" height="340" viewBox="0 0 360 360" role="img" aria-label="היום שלך על שעון 24 שעות: שינה עד 07:12, ריצה ב-09:30, תרגול ב-12:00, ארוחה ב-20:00, עכשיו 07:15" style="transform:rotateX(54deg);flex-shrink:0">
+      <circle cx="180" cy="180" r="112" fill="none" stroke="#10151C" stroke-width="22" stroke-dasharray="299.6 703.7" transform="rotate(6 180 180)"></circle>
+      <circle cx="180" cy="180" r="150" fill="none" stroke="#26303B" stroke-width="8" stroke-dasharray="1 38.27" transform="rotate(-90 180 180)"></circle>
+      <circle cx="180" cy="180" r="150" fill="none" stroke="#8B96A1" stroke-width="16" stroke-dasharray="2 233.6" transform="rotate(-90.4 180 180)"></circle>
+      <circle cx="180" cy="180" r="132" fill="none" stroke="#1A212A" stroke-width="1"></circle>
+      <circle cx="180" cy="180" r="132" fill="none" stroke="#33404D" stroke-width="10" stroke-dasharray="237.3 829.4" transform="rotate(-85 180 180)"></circle>
+      <circle cx="180" cy="180" r="132" fill="none" stroke="#A9B4BE" stroke-width="10" stroke-dasharray="25.9 829.4" transform="rotate(52.5 180 180)"></circle>
+      <circle cx="180" cy="180" r="132" fill="none" stroke="#A9B4BE" stroke-width="10" stroke-dasharray="69.1 829.4" transform="rotate(90 180 180)"></circle>
+      <circle cx="180" cy="180" r="132" fill="none" stroke="#A9B4BE" stroke-width="10" stroke-dasharray="69.1 829.4" transform="rotate(210 180 180)"></circle>
+      <g class="needle"><line x1="180" y1="180" x2="180" y2="26" stroke="#45D0F5" stroke-width="2.5" stroke-linecap="round"></line><circle cx="180" cy="26" r="5" fill="#45D0F5"></circle></g>
+      <circle cx="180" cy="180" r="6" fill="#07090C" stroke="#45D0F5" stroke-width="2"></circle>
+      <g font-family="Tomorrow" font-size="13" fill="#8B96A1" text-anchor="middle"><text x="180" y="13">00</text><text x="350" y="185">06</text><text x="180" y="357">12</text><text x="10" y="185">18</text></g>
+    </svg>
+  </figure>
+
+  <section style="padding:6px 0 26px;border-bottom:1px solid #1A212A">
+    <h1 style="margin:0;font-size:34px;font-weight:700;line-height:1.15;letter-spacing:-0.01em">בוקר טוב, זהר.</h1>
+    <p style="margin:12px 0 0;font-size:17px;line-height:1.7;color:#A9B4BE">לילה סביר: 6 שעות ו-52 דקות, והגוף התאושש ל-74. בחוץ 13° ובהיר, ועד הצהריים יעלה ל-21°, כך שהריצה של 09:30 מסתדרת. יום שקט יחסית, חוץ מדבר אחד שלא כדאי לדחות.</p>
+    <button type="button" class="btn" onClick="{{speak}}" style="margin-top:16px;min-height:44px;display:flex;align-items:center;gap:10px;padding:0 14px;border-radius:10px;border:1px solid #26303B;background:transparent;color:#E6EDF2;font:inherit;font-size:14px;cursor:pointer">
+      <svg width="11" height="13" viewBox="0 0 14 16" aria-hidden="true"><path d="M13 8L1 15V1z" fill="#45D0F5"></path></svg>
+      <span>{{speakLabel}}</span>
+      <span aria-hidden="true" style="display:flex;gap:2px;align-items:center;height:16px"><sc-for list="{{bars}}" as="b" hint-placeholder-count="14"><span class="wv" style="width:2px;height:{{b.h}};background:#45D0F5;opacity:{{wvOp}};animation-delay:{{b.d}};animation-play-state:{{play}}"></span></sc-for></span>
+    </button>
+  </section>
+
+  <nav aria-label="בגיליון" style="padding:18px 0;border-bottom:1px solid #1A212A">
+    <div dir="ltr" style="font-family:'Tomorrow';font-weight:600;font-size:12px;letter-spacing:.2em;color:#8B96A1;text-align:right">INDEX</div>
+    <div style="margin-top:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;font-size:15px">
+      <a href="#s1" style="color:#E6EDF2;text-decoration:none;display:flex;align-items:center;gap:8px;min-height:44px"><span style="font-family:'Tomorrow';color:#45D0F5">01</span>הדבר האחד</a>
+      <a href="#s2" style="color:#E6EDF2;text-decoration:none;display:flex;align-items:center;gap:8px;min-height:44px"><span style="font-family:'Tomorrow';color:#45D0F5">02</span>מחכים לתשובה</a>
+      <a href="#s3" style="color:#E6EDF2;text-decoration:none;display:flex;align-items:center;gap:8px;min-height:44px"><span style="font-family:'Tomorrow';color:#45D0F5">03</span>לימודים</a>
+      <a href="#s4" style="color:#E6EDF2;text-decoration:none;display:flex;align-items:center;gap:8px;min-height:44px"><span style="font-family:'Tomorrow';color:#45D0F5">04</span>הרגלים ומשימות</a>
+      <a href="#s5" style="color:#E6EDF2;text-decoration:none;display:flex;align-items:center;gap:8px;min-height:44px"><span style="font-family:'Tomorrow';color:#45D0F5">05</span>מהעולם</a>
+      <a href="#s6" style="color:#E6EDF2;text-decoration:none;display:flex;align-items:center;gap:8px;min-height:44px"><span style="font-family:'Tomorrow';color:#45D0F5">06</span>מערכות גוף</a>
+    </div>
+  </nav>
+
+  <article id="s1" style="padding:28px 0;border-bottom:1px solid #1A212A">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px"><span dir="ltr" style="font-family:\'Tomorrow\';font-weight:600;font-size:14px;color:#8B96A1">01</span><span style="font-size:15px;color:#A9B4BE">הדבר האחד של היום</span><span style="flex:1;height:1px;background:#1A212A"></span></div>
+    <div class="lock" style="position:relative;padding:20px 18px">
+      <span aria-hidden="true" style="position:absolute;top:0;right:0;width:18px;height:18px;border-top:2px solid #45D0F5;border-right:2px solid #45D0F5"></span><span aria-hidden="true" style="position:absolute;top:0;left:0;width:18px;height:18px;border-top:2px solid #45D0F5;border-left:2px solid #45D0F5"></span><span aria-hidden="true" style="position:absolute;bottom:0;right:0;width:18px;height:18px;border-bottom:2px solid #45D0F5;border-right:2px solid #45D0F5"></span><span aria-hidden="true" style="position:absolute;bottom:0;left:0;width:18px;height:18px;border-bottom:2px solid #45D0F5;border-left:2px solid #45D0F5"></span>
+      <h2 style="margin:0;font-size:28px;font-weight:700;line-height:1.2">תרגיל 4 במבוא למדמ"ח</h2>
+      <div dir="ltr" style="margin-top:6px;text-align:right;font-family:'Tomorrow';font-weight:600;font-size:15px;color:#F2A541">DUE SUN 23:59 · T−2D</div>
+      <div role="progressbar" aria-label="התקדמות בתרגיל 4" aria-valuemin="0" aria-valuemax="6" aria-valuenow="4" style="margin-top:14px;height:4px;background:#1A212A;border-radius:2px;overflow:hidden"><div style="width:66%;height:100%;background:#45D0F5;margin-right:0"></div></div>
+      <div style="margin-top:6px;font-size:13px;color:#8B96A1">4 מתוך 6 שאלות פתורות</div>
+      <p style="margin:14px 0 0;font-size:16px;line-height:1.7;color:#A9B4BE">אם תשב עליו מיד אחרי התרגול של 12:00, הוא סגור עד הערב ושבת נשארת פנויה.</p>
+      <p style="margin:8px 0 0;font-size:16px;line-height:1.7"><span style="color:#E6EDF2;font-weight:700">למה זה חשוב:</span> שבוע הבא עמוס, עם מבחן במתמטיקה ביום חמישי.</p>
+      <a href="#" class="btn" style="margin-top:16px;display:inline-flex;align-items:center;min-height:46px;padding:0 18px;border-radius:10px;background:#45D0F5;color:#07090C;font-size:15px;font-weight:700;text-decoration:none">לפתוח בלמדה</a>
+    </div>
+  </article>
+
+  <section id="s2" style="padding:28px 0;border-bottom:1px solid #1A212A">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><span dir="ltr" style="font-family:\'Tomorrow\';font-weight:600;font-size:14px;color:#8B96A1">02</span><h2 style="margin:0;font-size:22px;font-weight:700">מחכים לתשובה</h2><span style="flex:1;height:1px;background:#1A212A"></span><span dir="ltr" style="font-family:'Tomorrow';font-size:13px;color:#8B96A1">2</span></div>
+    <div style="padding:14px 0 0"><h3 style="margin:0;font-size:17px;font-weight:700">דפנה גד</h3><p style="margin:4px 0 0;font-size:16px;line-height:1.6;color:#A9B4BE">שאלה על הרישום לסמסטר ב. כתבה אתמול ב-16:40. <a href="#" style="display:inline-flex;align-items:center;min-height:44px;color:#45D0F5">לענות במייל</a></p></div>
+    <div style="padding:14px 0 0"><h3 style="margin:0;font-size:17px;font-weight:700">המתרגל במבוא</h3><p style="margin:4px 0 0;font-size:16px;line-height:1.6;color:#A9B4BE">שאל בלמדה אם ההערה על תרגיל 3 ברורה. <a href="#" style="display:inline-flex;align-items:center;min-height:44px;color:#45D0F5">לענות בלמדה</a></p></div>
+  </section>
+
+  <section id="s3" style="padding:28px 0;border-bottom:1px solid #1A212A">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><span dir="ltr" style="font-family:\'Tomorrow\';font-weight:600;font-size:14px;color:#8B96A1">03</span><h2 style="margin:0;font-size:22px;font-weight:700">לימודים</h2><span style="flex:1;height:1px;background:#1A212A"></span><span dir="ltr" style="font-family:'Tomorrow';font-size:13px;color:#8B96A1">3</span></div>
+    <div style="padding:14px 0 0;display:flex;gap:12px;align-items:flex-start"><div style="flex:1"><h3 style="margin:0;font-size:17px;font-weight:700">ציון חדש באלגברה לינארית</h3><p style="margin:4px 0 0;font-size:14px;color:#8B96A1">ענבר, פורסם הלילה</p></div><button type="button" class="btn" onClick="{{reveal}}" style="min-height:44px;min-width:76px;border-radius:10px;border:1px solid #26303B;background:transparent;color:#E6EDF2;font-family:'Tomorrow';font-weight:600;font-size:15px;cursor:pointer">{{grade}}</button></div>
+    <div style="padding:14px 0 0"><h3 style="margin:0;font-size:17px;font-weight:700">המבחן בפיזיקה עבר לחדר 214</h3><p style="margin:4px 0 0;font-size:14px;color:#8B96A1">גימנסיה, יום שלישי, אותה שעה</p></div>
+    <div style="padding:14px 0 0"><h3 style="margin:0;font-size:17px;font-weight:700">מבחן במתמטיקה, 10.12</h3><p dir="ltr" style="margin:4px 0 0;font-size:14px;color:#8B96A1;font-family:'Tomorrow';text-align:right">T−6D</p></div>
+  </section>
+
+  <section id="s4" style="padding:28px 0;border-bottom:1px solid #1A212A">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><span dir="ltr" style="font-family:\'Tomorrow\';font-weight:600;font-size:14px;color:#8B96A1">04</span><h2 style="margin:0;font-size:22px;font-weight:700">הרגלים ומשימות</h2><span style="flex:1;height:1px;background:#1A212A"></span><span dir="ltr" style="font-family:'Tomorrow';font-size:13px;color:#8B96A1">{{doneCount}}/6</span></div>
+    <sc-for list="{{items}}" as="h" hint-placeholder-count="6">
+      <button type="button" class="btn" onClick="{{h.toggle}}" aria-pressed="{{h.done}}" style="width:100%;min-height:46px;display:flex;align-items:center;gap:12px;padding:0;border:0;background:transparent;color:{{h.ink}};font:inherit;font-size:16px;text-align:start;cursor:pointer;text-decoration:{{h.strike}}">
+        <span style="width:18px;height:18px;border-radius:4px;border:1.5px solid {{h.ring}};background:{{h.fill}};box-sizing:border-box;flex-shrink:0"></span>{{h.label}}
+      </button>
+    </sc-for>
+  </section>
+
+  <section id="s5" style="padding:28px 0;border-bottom:1px solid #1A212A">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><span dir="ltr" style="font-family:\'Tomorrow\';font-weight:600;font-size:14px;color:#8B96A1">05</span><h2 style="margin:0;font-size:22px;font-weight:700">מהעולם</h2><span style="flex:1;height:1px;background:#1A212A"></span><span dir="ltr" style="font-family:'Tomorrow';font-size:13px;color:#8B96A1">5</span></div>
+    <sc-for list="{{news}}" as="n" hint-placeholder-count="5">
+      <div style="padding:18px 0 0">
+        <div dir="ltr" style="font-family:'Tomorrow';font-size:13px;color:#8B96A1;text-align:right">{{n.tag}}</div>
+        <h3 style="margin:2px 0 0;font-size:{{hSize}};font-weight:700;line-height:1.35">{{n.title}}</h3>
+        <sc-if value="{{n.hasWhy}}" hint-placeholder-val="{{true}}"><p style="margin:6px 0 0;font-size:16px;line-height:1.65;color:#A9B4BE"><span style="color:#E6EDF2;font-weight:700">למה זה חשוב לך:</span> {{n.why}}</p></sc-if>
+        <button type="button" class="btn" onClick="{{n.toggle}}" aria-expanded="{{n.open}}" style="margin-top:4px;min-height:44px;display:inline-flex;align-items:center;gap:8px;padding:0 2px;border:0;background:transparent;color:#45D0F5;font:inherit;font-size:15px;font-weight:500;cursor:pointer">{{n.btn}}<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" style="transform:{{n.rot}};transition:transform 200ms"><path d="M2 4.5l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg></button>
+        <sc-if value="{{n.open}}" hint-placeholder-val="{{false}}">
+          <div class="more" style="margin-top:6px;padding:16px 16px 14px;background:#0D1117;border:1px solid #1A212A;border-radius:12px">
+            <div style="font-size:15px;font-weight:700">{{n.moreTitle}}</div>
+            <p style="margin:8px 0 0;font-size:16px;line-height:1.7;color:#C3CCD4">{{n.summary}}</p>
+            <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
+              <sc-for list="{{n.points}}" as="pt" hint-placeholder-count="3"><div style="display:flex;gap:10px;font-size:15px;line-height:1.6;color:#C3CCD4"><span aria-hidden="true" style="flex-shrink:0;width:8px;height:2px;margin-top:12px;background:#4A5663"></span><span>{{pt}}</span></div></sc-for>
+            </div>
+            <div style="margin-top:12px;padding-top:10px;border-top:1px solid #1A212A;font-size:13px;color:#8B96A1">{{n.basis}}</div>
+            <button type="button" class="btn" onClick="{{n.read}}" style="margin-top:14px;width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 14px;border-radius:10px;border:1px solid #26303B;background:transparent;color:#E6EDF2;font:inherit;font-size:15px;font-weight:700;cursor:pointer"><span>להמשיך לקרוא את הכתבה המלאה</span><span dir="ltr" style="font-family:'Tomorrow';font-weight:500;font-size:13px;color:#8B96A1">{{n.min}} MIN</span></button>
+          </div>
+        </sc-if>
+      </div>
+    </sc-for>
+  </section>
+
+  <section id="s6" style="padding:28px 0;border-bottom:1px solid #1A212A">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px"><span dir="ltr" style="font-family:\'Tomorrow\';font-weight:600;font-size:14px;color:#8B96A1">06</span><h2 style="margin:0;font-size:22px;font-weight:700">מערכות גוף</h2><span style="flex:1;height:1px;background:#1A212A"></span></div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:15px;color:#A9B4BE">שינה, מתוך יעד של 8 שעות</span><span dir="ltr" style="font-family:'Tomorrow';font-weight:600;font-size:20px">6:52</span></div><div style="margin-top:6px;height:4px;background:#1A212A;border-radius:2px"><div style="width:86%;height:100%;background:#A9B4BE;border-radius:2px"></div></div></div>
+      <div><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:15px;color:#A9B4BE">Body Battery</span><span dir="ltr" style="font-family:'Tomorrow';font-weight:600;font-size:20px">74</span></div><div style="margin-top:6px;height:4px;background:#1A212A;border-radius:2px"><div style="width:74%;height:100%;background:#A9B4BE;border-radius:2px"></div></div></div>
+      <div><div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:15px;color:#A9B4BE">זמן מסך אתמול, מתוך מגבלה של 4 שעות</span><span dir="ltr" style="font-family:'Tomorrow';font-weight:600;font-size:20px">3:14</span></div><div style="margin-top:6px;height:4px;background:#1A212A;border-radius:2px"><div style="width:81%;height:100%;background:#A9B4BE;border-radius:2px"></div></div></div>
+    </div>
+  </section>
+
+  <footer style="padding-top:28px">
+    <p style="margin:0;font-size:19px;line-height:1.5;font-weight:500">סוף שידור. אם משהו כאן לא מדויק, תגיד לי ואתקן עד הגיליון הבא.</p>
+    <div dir="ltr" style="margin-top:20px;display:flex;justify-content:space-between;font-family:'Tomorrow';font-size:13px;color:#8B96A1;border-top:1px solid #1A212A;padding-top:12px">
+      <span>NEXT ISSUE 05.12 · 06:30</span><span>SYNC 02:14</span>
+    </div>
+    <p style="margin:10px 0 0;font-size:13px;color:#8B96A1">מתגייסים לא מופיע הבוקר כי אין בו חדש.</p>
+  </footer>
+</sc-if>
+  <sc-if value="{{isReading}}" hint-placeholder-val="{{false}}">
+    <article class="more" style="max-width:{{rz.measure}};margin:0 auto" aria-labelledby="art-title">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid #1A212A">
+        <button type="button" class="btn" onClick="{{closeReader}}" style="min-height:44px;display:flex;align-items:center;gap:8px;padding:0 4px;border:0;background:transparent;color:#45D0F5;font:inherit;font-size:15px;font-weight:500;cursor:pointer"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M5 2l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path></svg>חזרה לתדריך</button>
+        <span dir="ltr" style="font-family:'Tomorrow';font-size:13px;color:#8B96A1">{{reader.tag}} · {{reader.min}} MIN</span>
+      </div>
+      <h1 id="art-title" style="margin:28px 0 0;font-size:{{rz.h1}};font-weight:700;line-height:1.15;letter-spacing:-0.015em">{{reader.title}}</h1>
+      <p style="margin:14px 0 0;font-size:{{rz.dek}};line-height:1.6;color:#A9B4BE">{{reader.dek}}</p>
+      <div style="margin-top:14px;font-size:14px;color:#8B96A1">{{reader.by}}, <span dir="ltr" style="font-family:'Tomorrow'">04.12.2026 06:12</span></div>
+
+      <aside aria-label="בקצרה" style="margin-top:26px;padding:18px 18px 14px;background:#0D1117;border:1px solid #1A212A;border-radius:12px">
+        <div style="font-size:15px;font-weight:700">בקצרה</div>
+        <sc-for list="{{reader.tldr}}" as="tl" hint-placeholder-count="3"><div style="margin-top:10px;display:flex;gap:10px;font-size:{{rz.small}};line-height:1.6;color:#C9D1D8"><span aria-hidden="true" style="flex-shrink:0;width:8px;height:2px;margin-top:13px;background:#4A5663"></span><span>{{tl}}</span></div></sc-for>
+      </aside>
+
+      <sc-for list="{{reader.blocks}}" as="b" hint-placeholder-count="8">
+        <div>
+          <sc-if value="{{b.isP}}" hint-placeholder-val="{{true}}"><p style="margin:20px 0 0;font-size:{{rz.body}};line-height:1.85;color:#C9D1D8">{{b.text}}</p></sc-if>
+          <sc-if value="{{b.isH}}" hint-placeholder-val="{{false}}"><h2 style="margin:36px 0 0;font-size:{{rz.h2}};font-weight:700;line-height:1.3">{{b.text}}</h2></sc-if>
+          <sc-if value="{{b.isQ}}" hint-placeholder-val="{{false}}"><blockquote style="margin:32px 0 8px;padding:20px 0;border-top:1px solid #26303B;border-bottom:1px solid #26303B;font-size:{{rz.q}};font-weight:500;line-height:1.45;color:#E6EDF2">{{b.text}}</blockquote></sc-if>
+          <sc-if value="{{b.isSteps}}" hint-placeholder-val="{{false}}">
+            <figure style="margin:28px 0 0;padding:18px;border:1px solid #1A212A;border-radius:12px">
+              <figcaption style="font-size:15px;font-weight:700">{{b.text}}</figcaption>
+              <ol style="list-style:none;margin:6px 0 0;padding:0">
+                <sc-for list="{{b.steps}}" as="st" hint-placeholder-count="4"><li style="display:flex;gap:14px;padding:12px 0;border-top:1px solid #1A212A;font-size:{{rz.small}};line-height:1.6;color:#C9D1D8"><span dir="ltr" style="font-family:'Tomorrow';font-weight:600;color:#8B96A1;flex-shrink:0">{{st.n}}</span><span>{{st.t}}</span></li></sc-for>
+              </ol>
+            </figure>
+          </sc-if>
+          <sc-if value="{{b.isBars}}" hint-placeholder-val="{{false}}">
+            <figure style="margin:28px 0 0;padding:18px;border:1px solid #1A212A;border-radius:12px">
+              <figcaption style="font-size:15px;font-weight:700">{{b.text}}</figcaption>
+              <sc-for list="{{b.bars}}" as="br" hint-placeholder-count="4">
+                <div style="margin-top:14px">
+                  <div style="display:flex;justify-content:space-between;gap:12px;font-size:15px"><span style="color:#C9D1D8">{{br.label}}</span><span dir="ltr" style="font-family:'Tomorrow';font-weight:600;color:{{br.ink}}">{{br.show}}</span></div>
+                  <div style="margin-top:6px;height:6px;background:#161C24;border-radius:3px"><div style="width:{{br.w}};height:100%;background:{{br.fill}};border-radius:3px"></div></div>
+                </div>
+              </sc-for>
+            </figure>
+          </sc-if>
+        </div>
+      </sc-for>
+
+      <section style="position:relative;margin-top:36px;padding:22px 20px">
+        <span aria-hidden="true" style="position:absolute;top:0;right:0;width:18px;height:18px;border-top:2px solid #45D0F5;border-right:2px solid #45D0F5"></span><span aria-hidden="true" style="position:absolute;top:0;left:0;width:18px;height:18px;border-top:2px solid #45D0F5;border-left:2px solid #45D0F5"></span><span aria-hidden="true" style="position:absolute;bottom:0;right:0;width:18px;height:18px;border-bottom:2px solid #45D0F5;border-right:2px solid #45D0F5"></span><span aria-hidden="true" style="position:absolute;bottom:0;left:0;width:18px;height:18px;border-bottom:2px solid #45D0F5;border-left:2px solid #45D0F5"></span>
+        <h2 style="margin:0;font-size:{{rz.h2}};font-weight:700">מה זה אומר בשבילך</h2>
+        <p style="margin:10px 0 0;font-size:{{rz.body}};line-height:1.8;color:#C9D1D8">{{reader.you}}</p>
+      </section>
+
+      <div style="margin-top:32px;padding-top:16px;border-top:1px solid #1A212A;font-size:14px;line-height:1.6;color:#8B96A1">מקורות: {{reader.by}}. הקישורים למקורות יופיעו כאן בגרסה האמיתית.</div>
+      <div style="margin-top:20px;display:flex;flex-direction:column;gap:10px">
+        <button type="button" class="btn" onClick="{{reader.goNext}}" style="min-height:64px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:10px 16px;border-radius:12px;border:1px solid #26303B;background:transparent;color:#E6EDF2;font:inherit;text-align:start;cursor:pointer"><span style="font-size:13px;color:#8B96A1">הבא בתור</span><span style="font-size:16px;font-weight:700">{{reader.nextTitle}}</span></button>
+        <button type="button" class="btn" onClick="{{closeReader}}" style="min-height:46px;border-radius:10px;border:0;background:#45D0F5;color:#07090C;font:inherit;font-size:15px;font-weight:700;cursor:pointer">חזרה לתדריך</button>
+      </div>
+    </article>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":3600}}'>
+class Component extends DCLogic {
+  constructor(p){ super(p); this.state = { speaking:false, shown:false, d:{}, open:{ cyber:true }, reading:null }; }
+  renderVals() {
+    const L = ['ריצה','חצי שעה ב-HTB','מתיחות','לשלוח לדפנה את בחירת הקורסים','לסגור את באג הסנכרון של Garmin','להכין חומר לתלמיד של יום ראשון'];
+    const d = this.state.d, sp = this.state.speaking;
+    const NEWS = [
+      { id:'cyber', tag:'CYBER', title:'פרצה בנתב ביתי נפוץ, ויש כבר עדכון קושחה', why:'זה הדגם שיש בבית. העדכון לוקח חמש דקות.',
+        moreTitle:'השבוע בסייבר', summary:'השבוע עבר בסימן מכשירים ביתיים. שלוש חולשות חמורות נחשפו בנתבים ובמצלמות של יצרנים שונים, ובכולן תוקף יכול להשתלט על המכשיר מרחוק בלי סיסמה. לרוב כבר יש עדכון, אבל דגמים ישנים לא יקבלו אותו.',
+        points:['מה לעשות: לעדכן קושחה ולכבות ניהול מרחוק אם אין בו צורך.','המגמה: יותר תקיפות על מכשירים חכמים, כי הם מתעדכנים לאט ממחשבים.','קשור אליך: זה בדיוק סוג החולשות שחוזר במכונות של HTB.'], basis:'סיכום של 7 כתבות מהיממה האחרונה' },
+      { id:'ai', tag:'AI', title:'מודל קוד פתוח חדש רץ על 4GB VRAM', why:'הוא נכנס לכרטיס של המחשב, ויכול להחליף את המודל המקומי של JARVIS.',
+        moreTitle:'השבוע בבינה מלאכותית', summary:'מודלים קטנים ממשיכים לסגור פערים. השבוע יצאו שני מודלים פתוחים שרצים על כרטיס מסך ביתי ומתקרבים בביצועים למודלים גדולים מלפני שנה. במקביל, החברות הגדולות מתמקדות בסוכנים שמבצעים משימות ארוכות לבד.',
+        points:['בשבילך: אפשר לנסות אותו ב-JARVIS בלי לשנות חומרה.','כדאי לחכות: מבחני השוואה עצמאיים יתפרסמו בימים הקרובים.','המגמה: פחות מרוץ על גודל, יותר על יעילות.'], basis:'סיכום של 9 כתבות ו-2 מאמרים' },
+      { id:'math', tag:'MATH', title:'התקדמות בבעיה פתוחה בתורת המספרים', why:'',
+        moreTitle:'השבוע במתמטיקה', summary:'קבוצת חוקרים פרסמה הוכחה שמשפרת חסם ותיק בבעיה על פיזור מספרים ראשוניים. ההוכחה עדיין בבדיקה של הקהילה, אבל הרעיון המרכזי בה פשוט יחסית, ולכן הוא מעורר עניין.',
+        points:['למה זה מעניין: הכלי שבו השתמשו מגיע מקומבינטוריקה ולא מאנליזה.','מה הלאה: אם ההוכחה תעבור בדיקה, צפויים שיפורים נוספים בחודשים הקרובים.'], basis:'סיכום של 3 כתבות ומאמר אחד' },
+      { id:'chess', tag:'CHESS', title:'טורניר המועמדים: סיבוב 7 נגמר בשלוש תיקו', why:'',
+        moreTitle:'השבוע בשחמט', summary:'אחרי שבעה סיבובים, שלושה שחקנים צמודים בראש הטבלה עם הפרש של חצי נקודה. הסיבובים האחרונים היו זהירים, עם הרבה פתיחות מוכרות ומעט סיכונים.',
+        points:['המשחק לצפות בו: הסיבוב הבא מפגיש בין שניים מהמובילים.','מגמה בפתיחות: חזרה להגנות סולידיות על חשבון התקפות חדות.'], basis:'סיכום של 4 כתבות' },
+      { id:'htb', tag:'HACK THE BOX', title:'מכונה חדשה ברמה בינונית עלתה הלילה', why:'',
+        moreTitle:'השבוע ב-HTB ו-CTF', summary:'המכונה החדשה מתמקדת בחולשות באפליקציות web ובהסלמת הרשאות בלינוקס. במקביל הסתיימה תחרות CTF בינלאומית, וצוות ישראלי סיים בעשירייה הראשונה.',
+        points:['בשבילך: רמה בינונית, טובה לתרגול השבוע.','קשור לסייבר: חלק מהחולשות דומות לאלה שבכתבה על הנתבים.'], basis:'סיכום של 3 עדכונים' }
+    ];
+    const op = this.state.open || {};
+    const ART = {
+      cyber: { tag:'CYBER', min:4, title:'למה הנתב שלך הוא היעד הכי נוח בבית', dek:'השבוע נחשפו שלוש חולשות שמאפשרות להשתלט על נתבים ומצלמות מרחוק. מה עומד מאחוריהן, למה זה ממשיך לקרות, ומה עושים עם זה.', by:'נכתב על ידי JARVIS מתוך 7 מקורות',
+        tldr:['חולשות במכשירים ביתיים הן היום אחת הדרכים הנפוצות ביותר להיכנס לרשת ביתית.','רובן מגיעות משירותי ניהול שנשארו פתוחים לאינטרנט ומקושחה שלא מתעדכנת.','עדכון קושחה וכיבוי ניהול מרחוק סוגרים את רוב הסיכון בחמש דקות.'],
+        blocks:[
+          ['p','בכל שבוע מתפרסמות עשרות חולשות חדשות, ורובן לא מגיעות לכותרות. השבוע שלוש מהן כן, וכולן חולקות את אותו מכנה משותף: הן לא דורשות סיסמה, לא דורשות שמישהו ילחץ על משהו, והן נמצאות במכשירים שרוב האנשים שוכחים שקיימים. נתב, מצלמת אבטחה, כונן רשת ביתי.'],
+          ['h','איך תקיפה כזאת עובדת'],
+          ['p','הדפוס חוזר כמעט בכל המקרים. היצרן משאיר שירות ניהול שמאזין גם מבחוץ, למשל ממשק web או פרוטוקול לעדכון מרחוק. בתוך השירות יש באג שמאפשר להריץ פקודה, בדרך כלל כי קלט מהמשתמש מועבר ישירות למעטפת של מערכת ההפעלה. מכאן הדרך קצרה.'],
+          ['steps','שרשרת התקיפה הטיפוסית',['סריקה: בוטים סורקים את כל האינטרנט ומחפשים מכשירים שהפורט שלהם פתוח.','זיהוי: לפי התשובה של המכשיר הם יודעים איזה דגם וגרסה רצים עליו.','ניצול: בקשה אחת, מעוצבת בקפידה, מריצה פקודה על המכשיר.','השתלטות: המכשיר מצטרף לבוטנט, או משמש נקודת כניסה לשאר הרשת.']],
+          ['p','החלק המדאיג הוא המהירות. מהרגע שחולשה מתפרסמת, סריקות אוטומטיות מתחילות בתוך שעות. מכשיר שלא עודכן באותו שבוע נמצא בסיכון ממשי, גם אם אף אחד לא מתעניין בו באופן אישי. התוקף לא מחפש אותך, הוא מחפש כל מי שלא עדכן.'],
+          ['h','למה זה ממשיך לקרות'],
+          ['p','לנתבים ולמצלמות אין מנגנון עדכון שמרגיש כמו בטלפון. אין התראה, אין כפתור אדום, ורוב האנשים לא נכנסים לממשק הניהול מהיום שבו חיברו את המכשיר. בנוסף, יצרנים מפסיקים לתמוך בדגמים אחרי שלוש או ארבע שנים, כך שגם מי שרוצה לעדכן לא תמיד יכול.'],
+          ['q','המכשיר הכי מסוכן ברשת הוא לא המחשב, אלא הקופסה ששכחת שקיימת.'],
+          ['p','זו גם הסיבה שתוקפים אוהבים את המכשירים האלה. מחשב מודרני מתעדכן לבד, מריץ הגנה ומתריע על פעילות חשודה. נתב בן ארבע שנים לא עושה אף אחד מהדברים האלה, והוא יושב בדיוק בנקודה שכל התעבורה של הבית עוברת דרכה.'],
+          ['h','מה עושים'],
+          ['p','שלושה צעדים סוגרים את רוב הסיכון. קודם כל, להיכנס לממשק הניהול ולבדוק אם יש עדכון קושחה. אחר כך, לכבות ניהול מרחוק, כלומר גישה לממשק מבחוץ, אם אין בו צורך אמיתי. ולבסוף, להחליף את סיסמת ברירת המחדל אם היא עדיין שם. אם הדגם כבר לא נתמך, זה הזמן להחליף אותו.']],
+        you:'הנתב בבית הוא מהדגם שהוזכר, אז העדכון שווה את חמש הדקות היום. ומבחינת הלמידה, הזרקת פקודות בממשק web היא בדיוק החולשה שמופיעה במכונה החדשה של HTB. אם תקרא ניתוח טכני של אחת החולשות לפני שתפתור את המכונה, תראה את אותו דפוס מהצד של מי שמצא אותו.', next:'ai' },
+      ai: { tag:'AI', min:4, title:'המודלים הקטנים סוגרים את הפער', dek:'שני מודלים פתוחים חדשים רצים על כרטיס מסך ביתי ומתקרבים לביצועים של מודלים גדולים מלפני שנה. איך זה אפשרי, ומה זה אומר ל-JARVIS.', by:'נכתב על ידי JARVIS מתוך 9 כתבות ו-2 מאמרים',
+        tldr:['מודלים קטנים משתפרים מהר, בעיקר בזכות דאטה טוב יותר ולמידה ממודלים גדולים.','דחיסה לארבעה ביט מאפשרת להריץ מודל של מיליארדי פרמטרים בזיכרון קטן.','כדאי לחכות למבחנים עצמאיים לפני שמחליפים את המודל של JARVIS.'],
+        blocks:[
+          ['p','לפני שנתיים, מודל שרץ על מחשב ביתי היה צעצוע. הוא ידע לנהל שיחה קצרה, אבל נשבר כשביקשו ממנו לתכנן משהו או לכתוב קוד שעובד. השנה המצב שונה: מודלים בגודל של כמה מיליארדי פרמטרים פותרים משימות שפעם דרשו פי עשרה מזה.'],
+          ['h','שלוש סיבות לקפיצה'],
+          ['p','הראשונה היא דאטה. מסתבר שאיכות הטקסט שמודל לומד ממנו חשובה יותר מהכמות, ומודלים קטנים שמאומנים על דאטה מסונן בקפידה מגיעים רחוק. השנייה היא זיקוק: מאמנים מודל קטן לחקות את התשובות של מודל גדול, וכך הוא לומד דרכי חשיבה שלא היה מגיע אליהן לבד. השלישית היא דחיסה.'],
+          ['bars','כמה זיכרון צריך מודל של 4 מיליארד פרמטרים',[['דיוק מלא, 16 ביט',8,'~8GB'],['דחיסה ל-8 ביט',4.3,'~4.3GB'],['דחיסה ל-4 ביט',2.5,'~2.5GB'],['פנוי בכרטיס שלך',3,'~3GB',1]],0],
+          ['p','דחיסה, או quantization, היא הטריק שהופך את כל זה לרלוונטי למחשב ביתי. במקום לשמור כל משקל במודל ב-16 ביט, שומרים אותו ב-4 ביט. המודל מאבד מעט דיוק, לרוב פחות ממה שמרגישים בשימוש יומיומי, ובתמורה הוא תופס בערך רבע מהזיכרון.'],
+          ['q','השאלה כבר לא כמה גדול המודל, אלא כמה טוב הוא משתמש במה שיש לו.'],
+          ['h','איפה עוד יש פער'],
+          ['p','המודלים הקטנים עדיין חלשים במשימות ארוכות שדורשות לזכור הרבה הקשר, ובשאלות שדורשות ידע עולם רחב. הם גם נוטים יותר להמציא פרטים כשהם לא בטוחים. לכן החלוקה שבחרת ל-JARVIS, מודל מקומי למשימות מהירות ופרטיות ומודל חזק בענן לחשיבה קשה, עדיין נכונה.'],
+          ['h','מה לבדוק לפני שמחליפים'],
+          ['p','מבחני השוואה שהחברות מפרסמות בעצמן נוטים להחמיא. כדאי לחכות כמה ימים לבדיקות עצמאיות, ואז לבדוק את המודל על המשימות של JARVIS עצמו: סיכום מייל, חילוץ תאריכים מהודעה בלמדה, ותשובה קצרה בעברית. עברית היא בדרך כלל המקום שבו מודלים קטנים נופלים ראשונים.']],
+        you:'אחרי דחיסה לארבעה ביט המודל אמור להיכנס לזיכרון הפנוי בכרטיס שלך, אבל בלי הרבה מרווח. אם תרצה, אריץ לו מבחן קצר על עשר משימות אמיתיות של JARVIS ואשווה מול המודל שרץ עכשיו, כולל זמן תגובה ואיכות העברית.', next:'math' },
+      math: { tag:'MATH', min:5, title:'הראשוניים, הרווחים ביניהם, וכלי שהגיע מבחוץ', dek:'הוכחה חדשה משפרת חסם ותיק על הפיזור של מספרים ראשוניים. כדי להבין למה זה מרגש, צריך לחזור עשור אחורה.', by:'נכתב על ידי JARVIS מתוך 3 כתבות ומאמר אחד',
+        tldr:['השאלה כמה רחוקים יכולים להיות ראשוניים זה מזה היא מהעתיקות במתמטיקה.','ב-2013 הוכח לראשונה שיש אינסוף זוגות ראשוניים במרחק חסום, ומאז החסם ירד דרמטית.','ההוכחה החדשה עדיין בבדיקה, והכלי שבה מגיע מקומבינטוריקה.'],
+        blocks:[
+          ['p','השערת הראשוניים התאומים אומרת שיש אינסוף זוגות של ראשוניים שההפרש ביניהם הוא 2, כמו 11 ו-13 או 41 ו-43. היא פשוטה לניסוח, כל תלמיד בחטיבה יבין אותה, ובכל זאת אף אחד לא הצליח להוכיח אותה כבר יותר ממאה וחמישים שנה.'],
+          ['h','הפריצה של 2013'],
+          ['p','ב-2013 פרסם יטאנג ג׳אנג, מתמטיקאי שעד אז כמעט לא היה מוכר, הוכחה שיש אינסוף זוגות ראשוניים שההפרש ביניהם קטן מ-70 מיליון. המספר נשמע עצום, אבל המעבר מאינסוף לחסם כלשהו היה מהפכה. בתוך חודשים החסם צנח: ג׳יימס מיינרד הציג שיטה פשוטה יותר והוריד אותו ל-600, ופרויקט שיתופי ברשת בשם Polymath הוריד אותו ל-246.'],
+          ['bars','החסם על הרווח בין ראשוניים, בסקאלה לוגריתמית',[['2013, ג׳אנג',70000000,'70,000,000'],['2013, מיינרד',600,'600'],['2014, Polymath',246,'246'],['היעד: השערת התאומים',2,'2',1]],1],
+          ['p','מאז 2014 החסם תקוע על 246. ידוע שהשיטות הקיימות לא יכולות לרדת הרבה יותר, בגלל מכשול טכני שנקרא בעיית הזוגיות של הנפה. כדי להגיע ל-2 צריך רעיון חדש לגמרי, ולכן כל כלי חדש שנכנס לתחום מעורר עניין.'],
+          ['q','לפעמים ההתקדמות בבעיה לא מגיעה מהתחום שלה, אלא מתחום שאף אחד לא חשב לחבר אליה.'],
+          ['h','מה ההוכחה החדשה עושה'],
+          ['p','ההוכחה שפורסמה השבוע לא מוכיחה את השערת התאומים, וגם לא מורידה את 246. היא משפרת חסם בשאלה קרובה, על האופן שבו ראשוניים מתפזרים בתוך קטעים קצרים של מספרים. מה שמעניין בה הוא הכלי: במקום להסתמך רק על אנליזה, היא משתמשת ברעיון מקומבינטוריקה, התחום שעוסק בספירה ובמבנים סופיים.'],
+          ['p','הקהילה עדיין בודקת אותה, ובמתמטיקה זה לוקח זמן. הוכחות גדולות עוברות חודשים של קריאה לפני שמישהו אומר בביטחון שהן נכונות. אם היא תעמוד בבדיקה, סביר שתוך שנה נראה שיפורים נוספים שבנויים על אותו רעיון.']],
+        you:'אם תרצה להבין את הכלים האלה מבפנים, הנפה של ארטוסתנס וההרחבות שלה הן נקודת כניסה טובה. אני יכול להכין לך סיכום של שני עמודים על השיטה של מיינרד, ברמה של סטודנט בשנה ראשונה.', next:'chess' },
+      chess: { tag:'CHESS', min:4, title:'שלושה בראש, ואף אחד לא מוכן לטעות', dek:'אחרי שבעה סיבובים בטורניר המועמדים הצמרת צפופה והמשחקים זהירים. למה זה קורה דווקא עכשיו, ומה יכול לשבור את השוויון.', by:'נכתב על ידי JARVIS מתוך 4 כתבות',
+        tldr:['בטורניר המועמדים רק המנצח עולה לקרב על אליפות העולם, ולכן כל הפסד יקר במיוחד.','באמצע הטורניר שחקני הצמרת נוטים להעדיף תיקו בטוח על פני סיכון.','המפגשים בין המובילים, וגם המשחקים מול תחתית הטבלה, הם שיכריעו.'],
+        blocks:[
+          ['p','טורניר המועמדים הוא אולי הטורניר הלחוץ ביותר בשחמט. שמונה שחקנים משחקים זה נגד זה פעמיים, ורק מקום ראשון שווה משהו: הזכות לשחק על אליפות העולם. מקום שני, גם בהפרש של חצי נקודה, לא נותן כלום.'],
+          ['h','למה כל כך הרבה תיקו'],
+          ['p','הפורמט הזה מייצר דינמיקה מוכרת. בתחילת הטורניר שחקנים מוכנים לקחת סיכונים כדי לברוח קדימה. באמצע, כשהצמרת צפופה, החשבון משתנה: הפסד אחד יכול להפיל שחקן מהמאבק, וניצחון לא בהכרח שם אותו בראש. התוצאה היא פתיחות סולידיות, החלפות מוקדמות, ומשחקים שנגמרים בתיקו אחרי שלושים מסעים.'],
+          ['q','בשחמט ברמה הזאת, תיקו הוא לא חוסר החלטה. לפעמים זו ההחלטה.'],
+          ['h','המגמה בפתיחות'],
+          ['p','מה שבולט השבוע הוא החזרה להגנות מוצקות שהיו פופולריות לפני עשור, כמו ההגנה הברלינאית. הסיבה פשוטה: מנועי שחמט הראו שהן כמעט בלתי ניתנות לשבירה, ושחקן שמגיע מוכן יכול להשיג בהן עמדה שקטה בלי להתאמץ. מי שרוצה לנצח צריך להפתיע מוקדם, עם מהלך לא שגרתי שהיריב לא הכין.'],
+          ['h','מה צפוי'],
+          ['p','הסיבוב הבא מפגיש שניים מהשלושה שבראש. במצב כזה שני דברים יכולים לקרות: או שהם יסכימו על תיקו מהיר ויחכו לסיבובים האחרונים, או שאחד מהם יחליט שזה הרגע לקחת סיכון. לא פעם ההכרעה מגיעה דווקא ממשחק נגד שחקן מתחתית הטבלה, שאין לו מה להפסיד ולכן הוא משחק חופשי ומסוכן.']],
+        you:'אם בא לך לראות משחק אחד מהטורניר, הסיבוב הבא הוא המועמד הטוב. ואם אתה רוצה לשפר את הפתיחות שלך, ההגנה הברלינאית היא דוגמה מצוינת לאיך עמדה שנראית משעממת מסתירה הרבה עומק.', next:'htb' },
+      htb: { tag:'HACK THE BOX', min:4, title:'מה המכונה החדשה מלמדת, ואיך לגשת אליה', dek:'המכונה שעלתה הלילה משלבת חולשה באפליקציית web עם הסלמת הרשאות בלינוקס. זה בדיוק השילוב שחוזר במבחנים ובעבודה אמיתית.', by:'נכתב על ידי JARVIS מתוך 3 עדכונים',
+        tldr:['רוב המכונות ברמה בינונית בנויות משני שלבים: כניסה ראשונית ואז הסלמת הרשאות.','הכניסה כאן עוברת דרך אפליקציית web, וההסלמה דרך הגדרה שגויה בלינוקס.','שיטה חשובה יותר מכלים: לתעד, לבדוק הנחות, ולא לקפוץ לפתרונות.'],
+        blocks:[
+          ['p','מכונות ברמה בינונית ב-HTB הן המקום שבו רוב האנשים נתקעים בפעם הראשונה. הן לא דורשות טריקים אזוטריים, אבל הן כן דורשות סבלנות ושיטה. המכונה שעלתה הלילה היא דוגמה טובה לכך.'],
+          ['h','המבנה הקבוע'],
+          ['steps','ארבעה שלבים שחוזרים כמעט בכל מכונה',['סריקה: למפות אילו שירותים רצים ובאילו גרסאות.','מיפוי האפליקציה: להבין מה היא עושה, איזה קלט היא מקבלת ולאן הוא מגיע.','כניסה ראשונית: לנצל חולשה כדי לקבל גישה כמשתמש רגיל.','הסלמה: למצוא הגדרה שגויה שמאפשרת להפוך ל-root.']],
+          ['p','השלב שאנשים מדלגים עליו הוא השני. קל לקפוץ ישר לכלי סריקה אוטומטיים, אבל ברוב המכונות החולשה נמצאת בלוגיקה של האפליקציה, ואף כלי לא ימצא אותה בשבילך. כדאי לעבור על האפליקציה כמו משתמש, לרשום כל מקום שמקבל קלט, ורק אז להתחיל לשחק.'],
+          ['q','רוב המכונות לא נפתרות בזכות כלי טוב יותר, אלא כי מישהו קרא בעיון את מה שכבר היה מולו.'],
+          ['h','הסלמת הרשאות בלינוקס'],
+          ['p','אחרי הכניסה, החיפוש מתחיל מחדש. הדברים הראשונים לבדוק הם קבצים שרצים עם הרשאות מוגברות, משימות מתוזמנות שמשתמש רגיל יכול לשנות, והרשאות sudo חריגות. לפי התיאור של המכונה, ההסלמה כאן עוברת דרך אחד מהם ולא דרך חולשה בקרנל.'],
+          ['h','איך זה קשור למיונים'],
+          ['p','השילוב של web ולינוקס הוא לב העבודה ההתקפית, והוא גם מה שמופיע בתרגילים מעשיים בתהליכי מיון לתפקידי סייבר. היכולת להסביר מה עשית ולמה חשובה לא פחות מהפתרון עצמו, אז כדאי לכתוב סיכום קצר אחרי כל מכונה.']],
+        you:'המכונה מתאימה למה שתרגלת בחודשים האחרונים. אם תפנה לה שעה וחצי ביום ראשון אחרי התרגיל, אכין לך תבנית קצרה לתיעוד שתוכל להשתמש בה בכל מכונה מעכשיו.', next:'cyber' }
+    };
+    const rid = this.state.reading;
+    let reader = null;
+    if (rid && ART[rid]) {
+      const a = ART[rid];
+      const maxLog = (b) => Math.max(...b[2].map(x => b[3] ? Math.log10(x[1]) : x[1]));
+      reader = { ...a,
+        blocks: a.blocks.map((b, i) => {
+          const o = { key: i, isP: b[0]==='p', isH: b[0]==='h', isQ: b[0]==='q', isSteps: b[0]==='steps', isBars: b[0]==='bars', text: typeof b[1]==='string' ? b[1] : '' };
+          if (o.isSteps) o.steps = b[2].map((t, k) => ({ n: '0' + (k + 1), t }));
+          if (o.isBars) { const m = maxLog(b); o.bars = b[2].map(x => { const v = b[3] ? Math.log10(x[1]) : x[1]; return { label: x[0], show: x[2], w: Math.max(2, Math.round(v / m * 100)) + '%', fill: x[3] ? '#45D0F5' : '#A9B4BE', ink: x[3] ? '#45D0F5' : '#E6EDF2' }; }); }
+          return o;
+        }),
+        nextTitle: ART[a.next].title,
+        goNext: () => { this.setState({ reading: a.next }); try { window.scrollTo(0, 0); } catch (e) {} }
+      };
+    }
+
+    const bars = [4,8,12,6,13,9,5,11,13,7,10,12,6,9].map((h,i) => ({ h: h + 'px', d: (i*0.07).toFixed(2) + 's' }));
+    return {
+      hSize:'19px',
+      news: NEWS.map(n => ({ ...n, min: ART[n.id].min, read: () => { this.setState({ reading: n.id }); try { window.scrollTo(0, 0); } catch (e) {} }, hasWhy: !!n.why, open: !!op[n.id], btn: op[n.id] ? 'סגור' : 'קרא עוד על התחום', rot: op[n.id] ? 'rotate(180deg)' : 'none', toggle: () => this.setState({ open: { ...op, [n.id]: !op[n.id] } }) })),
+      isReading: !!reader, notReading: !reader, reader: reader || { tag:'', min:'', title:'', dek:'', by:'', tldr:[], blocks:[], you:'', nextTitle:'', goNext: () => {} },
+      closeReader: () => this.setState({ reading: null }),
+      rz: { measure:'100%', h1:'32px', dek:'18px', body:'18px', h2:'22px', q:'22px', small:'16px' },
+      bars, play: sp ? 'running' : 'paused', wvOp: sp ? 1 : .35,
+      speakLabel: sp ? 'משמיע' : 'להאזין, 1:10',
+      speak: () => this.setState({ speaking: !sp }),
+      grade: this.state.shown ? '92' : 'להציג', reveal: () => this.setState({ shown: !this.state.shown }),
+      doneCount: L.filter((_, i) => d[i]).length,
+      items: L.map((label, i) => ({ label, done: !!d[i], ink: d[i] ? '#8B96A1' : '#E6EDF2', ring: d[i] ? '#45D0F5' : '#4A5663', fill: d[i] ? '#45D0F5' : 'transparent', strike: d[i] ? 'line-through' : 'none', toggle: () => this.setState({ d: { ...d, [i]: !d[i] } }) }))
+    };
+  }
+}
+</script>
+</body>
+</html>

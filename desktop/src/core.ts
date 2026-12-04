@@ -31,6 +31,7 @@ type Events = {
   settings: Record<string, any>;
   "hud.dismiss": Record<string, never>;
   "user.echo": { text: string };
+  "brief.ready": { issue?: number };
 };
 
 class Core extends Emitter<Events> {

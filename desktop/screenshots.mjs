@@ -36,6 +36,14 @@ if (want("confirm")) {
   await emit("confirm.request", { id: "c1", tool: "files_delete", summary: "Delete 3 files from Downloads/old-installers?", risk: "high", args_preview: { path: "C:\\Users\\Zohar\\Downloads\\old-installers", count: 3, recycle_bin: true } });
   await sleep(2600); await shot("confirm");
 }
+if (want("brief")) {
+  await page.reload(); await sleep(1200); await page.click('.modes button:has-text("Brief")'); await sleep(2800); await shot("brief");
+  await page.evaluate(() => { document.querySelector(".brief").scrollTop = 1500; }); await sleep(400); await shot("brief-mid");
+  await page.evaluate(() => { document.querySelector(".brief").scrollTop = 99999; }); await sleep(400); await shot("brief-end");
+  await page.evaluate(() => { document.querySelector(".brief").scrollTop = 0; });
+  await page.click('.brief .b-readbtn'); await sleep(600); await shot("article");
+  await page.evaluate(() => { document.querySelector(".brief").scrollTop = 1400; }); await sleep(300); await shot("article-mid");
+}
 if (want("settings")) { await page.reload(); await sleep(1200); await page.click('button[aria-label="Settings"]'); await sleep(600); await shot("settings"); }
 if (want("pair")) { await page.reload(); await sleep(1200); await page.click('button[aria-label="Pair phone"]'); await sleep(900); await shot("pair"); }
 await browser.close();

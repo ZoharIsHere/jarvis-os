@@ -26,6 +26,8 @@ from core.app.version import VERSION
 from core.brain.agent import Agent
 from core.brain.router import Router
 from core.brain.snapshots import SnapshotCache
+from core.briefing import service as brief_service
+from core.briefing.api import router as brief_router
 from core.connectors.base import CONNECTORS, SecretSpec
 from core.memory.db import Database, get_db
 from core.security import secrets as secret_store
@@ -37,7 +39,7 @@ from core.tools.executor import Executor, set_active as set_active_executor
 log = logging.getLogger("jarvis.server")
 
 CLIENT_BOUND = ("state", "wake", "assistant.delta", "assistant.done", "ui.layout", "confirm.request",
-                "toast", "gesture", "transcript", "settings.changed", "settings", "hud.dismiss")
+                "toast", "gesture", "transcript", "settings.changed", "settings", "hud.dismiss", "brief.ready")
 CLIENT_SOURCES = {"keyboard", "voice", "phone"}
 MAX_TEXT = 8000
 MAX_QUEUE = 1000
@@ -222,8 +224,13 @@ class Core:
             self.report = plugin_mod.discover()
             await plugin_mod.start_plugins(self.report)
         self.scheduler.start()
+        self.brief = brief_service.attach(self.db, self.bus, router=self.router, snapshots=self.snapshots)
+        if self.load_plugins:  # production only: tests never start the 01:30 job or build briefs
+            self.brief.start()
 
     async def shutdown(self) -> None:
+        if getattr(self, "brief", None):
+            await self.brief.stop()
         await self.scheduler.stop()
         await plugin_mod.stop_plugins(self.report)
         await self.router.aclose()
@@ -317,6 +324,8 @@ def create_app(token: str, *, db: Database | None = None, bus: Bus | None = None
         return JSONResponse({"ok": False, "error": "invalid request"}, status_code=422)
 
     # ---- REST -----------------------------------------------------------
+    app.include_router(brief_router, dependencies=[Depends(require_token)])
+
     @app.get("/health", dependencies=[Depends(require_token)])
     async def health() -> dict[str, Any]:
         return {"ok": True, "version": VERSION}

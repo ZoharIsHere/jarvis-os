@@ -19,6 +19,7 @@ import { fetchSetup, needsSetup, openSetup, startSso } from "./views/setup";
 import { openPair } from "./views/pair";
 import { openSettings, loadSettings, saveSettings, applyLocal, type Settings } from "./views/settings";
 import { press } from "./ui";
+import { BriefView } from "./views/brief";
 
 const app = document.getElementById("app")!;
 const settings: Settings = loadSettings();
@@ -31,6 +32,12 @@ const bg = h("div", { class: "bg" });
 const stage = new Stage();
 const convo = new Convo();
 stage.rail.append(convo.el);
+const brief = new BriefView(stage.el);
+/** Every layout change goes through here so the full morning brief overlays the stage in briefing mode. */
+function applyLayout(l: unknown) {
+  stage.setLayout(l);
+  if (stage.layout.mode === "briefing") brief.show(); else brief.hide();
+}
 convo.onBeat = () => stage.reactor.pulse();
 
 const icon = (d: string) => { const b = h("button", { class: "ibtn" }); b.innerHTML = `<svg viewBox="0 0 16 16"><path d="${d}"/></svg>`; return b; };
@@ -90,7 +97,7 @@ function setState(st: HudState) {
 
 function selectMode(m: string) {
   modeBtns.forEach((b, k) => b.setAttribute("aria-current", String(k === m)));
-  stage.setLayout(DEFAULTS[m] ?? DEFAULTS.chat);
+  applyLayout(DEFAULTS[m] ?? DEFAULTS.chat);
   core.uiEvent("_system", "mode.request", { mode: m });
 }
 
@@ -156,7 +163,8 @@ core.on("wake", (d) => { showWindow(); if ((d as any).source === "voice") setSta
 core.on("hud.dismiss", () => { tauriInvoke("hide_window"); });
 core.on("assistant.delta", (d) => convo.delta((d as any).text ?? ""));
 core.on("assistant.done", (d) => convo.done((d as any).text ?? ""));
-core.on("ui.layout", (l) => { stage.setLayout(l); const m = (l as any).mode; modeBtns.forEach((b, k) => b.setAttribute("aria-current", String(k === m))); });
+core.on("brief.ready", () => { if (brief.active) brief.refresh(); });
+core.on("ui.layout", (l) => { applyLayout(l); const m = (l as any).mode; modeBtns.forEach((b, k) => b.setAttribute("aria-current", String(k === m))); });
 core.on("confirm.request", (r) => confirms.push(r));
 core.on("toast", (t) => toast(t.level || "info", t.text, t.action));
 core.on("transcript", (t) => { convo.transcript(t.text, t.final); if (t.final && t.text) convo.userLine(t.text); });

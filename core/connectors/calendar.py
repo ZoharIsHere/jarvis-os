@@ -1,4 +1,14 @@
-"""Google Calendar via secret iCal address(es). READ-ONLY by design (no write tools)."""
+"""Google Calendar via secret iCal address(es). READ-ONLY by design (no write tools).
+
+snapshot() keys (public, private=False):
+  now             ISO minute timestamp, Israel time
+  today           [{"start": "HH:MM"|None, "end": "HH:MM"|None, "title": str, "all_day": bool}] today's events in
+                  start order (all-day events first, start/end None). Events that began earlier and still
+                  overlap today are included.
+  tomorrow_first  {"start": "HH:MM", "end": "HH:MM", "title": str} first timed event tomorrow, or None
+  next_7_days     [{"title","start","end" (ISO),"all_day","location"}] at most 30 events (existing key)
+  error           only when every calendar failed
+"""
 from __future__ import annotations
 
 import re
@@ -90,6 +100,22 @@ class CalendarConnector(Connector):
     def public(evs: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return [{k: v for k, v in e.items() if not k.startswith("_")} for e in evs]
 
+    @staticmethod
+    def brief_view(evs: list[dict[str, Any]], n: datetime) -> dict[str, Any]:
+        """today[] and tomorrow_first for the morning brief (see module docstring)."""
+        d0 = datetime.combine(n.date(), time.min, tzinfo=U.TZ)
+        d1, d2 = d0 + timedelta(days=1), d0 + timedelta(days=2)
+
+        def row(e: dict[str, Any]) -> dict[str, Any]:
+            if e["all_day"]:
+                return {"start": None, "end": None, "title": e["title"], "all_day": True}
+            return {"start": U.hhmm(e["_s"]), "end": U.hhmm(e["_e"]), "title": e["title"], "all_day": False}
+
+        today = [row(e) for e in evs if e["_e"] > d0 and e["_s"] < d1 and (e["_e"] > e["_s"] or e["_s"] >= d0)]
+        today.sort(key=lambda r: (r["start"] is not None, r["start"] or ""))
+        tom = next((e for e in evs if not e["all_day"] and d1 <= e["_s"] < d2), None)
+        return {"today": today, "tomorrow_first": row(tom) if tom else None}
+
     async def health(self) -> tuple[bool, str | None]:
         try:
             await self._fetch_all()
@@ -102,7 +128,8 @@ class CalendarConnector(Connector):
             n = U.now()
             evs = await self.events(n.replace(hour=0, minute=0, second=0, microsecond=0),
                                     n + timedelta(days=7))
-            return {"now": n.isoformat(timespec="minutes"), "next_7_days": self.public(evs)[:60]}
+            return {"now": n.isoformat(timespec="minutes"), **self.brief_view(evs, n),
+                    "next_7_days": self.public(evs)[:30]}
         except Exception as e:  # noqa: BLE001
             return {"error": U.describe_http_error(e)}
 
