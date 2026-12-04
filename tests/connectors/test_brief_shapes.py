@@ -240,11 +240,16 @@ def shahaf_page(items: str) -> str:
 @respx.mock
 async def test_realit_events(monkeypatch):
     set_s(monkeypatch, "REALIT_CLASS", "יב-4")
-    set_s(monkeypatch, "REALIT_TEACHERS", "ליס רונה")
-    exams = ('<li class="ChangesInfo">20.12.2099, <b>מתמטיקה</b> שיעור 3 לכיתות: יב-4 בקבוצה של קצמן יוליה, חדר: 504</li>'
-             '<li class="ChangesInfo">20.12.2099, <b>מתמטיקה</b> שיעור 3 לכיתות: יב-4 בקבוצה של ליס רונה, חדר: 502</li>'
+    set_s(monkeypatch, "REALIT_TEACHERS", "פיזיקה:תבל רמי")
+    set_s(monkeypatch, "REALIT_SKIP", "מתמטיקה, משני")
+    exams = ('<li class="ChangesInfo">20.12.2099, <b>מתמטיקה</b> שיעור 3 לכיתות: יב-4 בקבוצה של ליס רונה, חדר: 502</li>'
+             '<li class="ChangesInfo">20.12.2099, <b>פיזיקה</b> שיעור 3 לכיתות: יב-4 בקבוצה של תבל רמי, חדר: 502</li>'
+             '<li class="ChangesInfo">20.12.2099, <b>פיסיקה</b> שיעור 3 לכיתות: יב-4 בקבוצה של כהן דנה</li>'
              '<li class="ChangesInfo">01.01.2000, <b>ישן</b> שיעור 1 לכיתות: יב-4</li>'
-             '<li class="ChangesInfo">04.01.2100, <b>ביולוגיה</b> שיעור 4 לכיתות: יב-4 בקבוצה של פאר אלה</li>')
+             '<li class="ChangesInfo">03.01.2100, <b>משני</b> שיעור 1 לכיתות: יב-4</li>'
+             '<li class="ChangesInfo">04.01.2100, <b>בגרות בפיזיקה</b> שיעור 4 לכיתות: יב-4</li>'
+             '<li class="ChangesInfo">05.01.2100, <b>בגרות במתמטיקה - מועד ב\'</b> שיעור 1 לכיתות: יב-4</li>'
+             '<li class="ChangesInfo">06.01.2100, <b>אנגלית</b> שיעור 2 לכיתות: יב-4 בקבוצה של קונטורוביץ אילנה</li>')
     changes = '<li class="ChangesInfo">21.12.2099, <b>פיסיקה</b> שיעור 2 בוטל</li>'
     msgs = '<li class="ChangesInfo">22.12.2099, <b>הודעה</b> יום ספורט</li>'
 
@@ -257,9 +262,9 @@ async def test_realit_events(monkeypatch):
     s = await realit.snapshot()
     ev = s["events"]
     assert s["class"] == "יב-4" and "error" not in s
-    assert [(e["kind"], e["title"]) for e in ev] == [("test", "מתמטיקה"), ("change", ev[1]["title"])]  # other math group and biology teacher filtered, past dropped
+    assert [e["title"] for e in ev] == ["פיזיקה", ev[1]["title"], "בגרות בפיזיקה", "אנגלית"]  # maths, משני, other physics group and past dropped
     assert ev[0]["date_iso"] == "2099-12-20" and ev[0]["lesson"] == 3 and ev[0]["id"].startswith("realit:")
-    assert "בוטל" in ev[1]["title"] and ev[1]["url"].endswith("tab=changes")
+    assert ev[1]["kind"] == "change" and "בוטל" in ev[1]["title"] and ev[1]["url"].endswith("tab=changes")
     assert s["announcements"][0]["title"].endswith("יום ספורט")
 
 

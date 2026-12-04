@@ -56,7 +56,7 @@ BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "local_model": "qwen3:4b",
-    "cloud_model": "gemini-2.5-flash",
+    "cloud_model": "gemini-3.8-flash",
     "groq_model": "llama-3.3-70b-versatile",
     "ollama_url": "http://127.0.0.1:11434",
     "router_mode": "auto",  # auto | local | cloud

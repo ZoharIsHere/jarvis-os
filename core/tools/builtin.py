@@ -38,7 +38,8 @@ PROTECTED_SETTINGS = {"armed", "hands_enabled", "gauntlet_armed", "voice_enabled
                       "rate_limit_per_min", "ollama_url"}
 SETTING_KEY_RE = re.compile(r"^[a-z0-9_.]{1,64}$")
 MODEL_RE = re.compile(r"^[a-z0-9.\-]+$")
-CLOUD_MODELS = {"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-2.0-flash"}
+CLOUD_MODELS = {"gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
+                "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-2.0-flash"}
 GROQ_MODELS = {"llama-3.3-70b-versatile", "llama-3.1-8b-instant"}
 LOCAL_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:\-]{0,63}$")
 

@@ -21,6 +21,7 @@ from core.tools.registry import ToolSpec
 log = logging.getLogger("jarvis.router")
 
 GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
+GEMINI_FALLBACK_MODEL = "gemini-2.5-flash"  # used once when the configured model answers 404 (renamed / retired)
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 CLOUD_COOLDOWN_S = 60.0
@@ -201,6 +202,10 @@ async def _sse_json(resp: httpx.Response) -> AsyncIterator[dict[str, Any]]:
             continue
 
 
+class _ModelGone(Exception):
+    """Gemini answered 404 for the model name."""
+
+
 class CloudError(RuntimeError):
     pass
 
@@ -365,7 +370,17 @@ class Router:
     async def _gemini(self, messages: list[Message], tools: list[ToolSpec],
                       on_delta: DeltaFn | None) -> LLMResponse:
         key = self._get_secret("GEMINI_API_KEY") or ""
-        model = self.db.get_setting("cloud_model", "gemini-2.5-flash")
+        model = self.db.get_setting("cloud_model", "gemini-3.8-flash")
+        try:
+            return await self._gemini_once(model, messages, tools, on_delta, key)
+        except _ModelGone:
+            if model == GEMINI_FALLBACK_MODEL:
+                raise CloudError("gemini HTTP 404") from None
+            log.warning("gemini model %s not found; falling back to %s", model, GEMINI_FALLBACK_MODEL)
+            return await self._gemini_once(GEMINI_FALLBACK_MODEL, messages, tools, on_delta, key)
+
+    async def _gemini_once(self, model: str, messages: list[Message], tools: list[ToolSpec],
+                           on_delta: DeltaFn | None, key: str) -> LLMResponse:
         system, contents = to_gemini(messages)
         body: dict[str, Any] = {"contents": contents,
                                 "generationConfig": {"temperature": 0.4}}
@@ -381,6 +396,8 @@ class Router:
             async with self.http.stream("POST", url, json=body, headers={"x-goog-api-key": key}) as resp:
                 if resp.status_code >= 400:
                     await resp.aread()
+                    if resp.status_code == 404:
+                        raise _ModelGone()
                     raise CloudError(f"gemini HTTP {resp.status_code}")
                 async for obj in _sse_json(resp):
                     for cand in obj.get("candidates") or []:

@@ -465,9 +465,12 @@ async def default_llm(system: str, user: str, *, http: httpx.AsyncClient | None 
                 body = {"systemInstruction": {"parts": [{"text": system}]},
                         "contents": [{"role": "user", "parts": [{"text": user}]}],
                         "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json"}}
-                r = await client.post(
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
-                    json=body, headers={"x-goog-api-key": key})
+                for model in ("gemini-3.8-flash", "gemini-2.5-flash"):   # newest free Flash, then the old one
+                    r = await client.post(
+                        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                        json=body, headers={"x-goog-api-key": key})
+                    if r.status_code != 404:
+                        break
                 r.raise_for_status()
                 parts = r.json()["candidates"][0]["content"]["parts"]
                 text = "".join(p.get("text", "") for p in parts if not p.get("thought"))

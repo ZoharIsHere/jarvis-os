@@ -3,8 +3,11 @@
 The school's own site (realit.org.il) is no longer used: its content is stale and, as of Dec 2026, it carries
 pages unrelated to the school. Its "לוח מבחנים" link points here (realit.iscool.co.il -> realit.shahaf.site).
 
-Setup: one optional field, REALIT_CLASS (e.g. "יב-4"). Optional REALIT_TEACHERS: comma-separated teacher names;
-when set, exams of other groups in the same class are dropped.
+Setup: REALIT_CLASS (e.g. "יב-3"). Optional:
+  REALIT_SKIP      comma-separated words; an exam whose subject contains any of them is dropped
+                   (subjects you don't take: "מתמטיקה, משני, ביולוגיה, מוגבר").
+  REALIT_TEACHERS  comma-separated "subject:teacher" pairs ("פיזיקה:תבל רמי"); for that subject only rows with that
+                   teacher, or with no teacher (bagrut rows), are kept.
 
 snapshot() keys (public):
   class          the class label used, e.g. "יב - 4"
@@ -32,7 +35,8 @@ CONFIG: dict[str, Any] = {
     "max_events": 30,
     "max_announcements": 8,
 }
-CLASS_KEY, TEACHERS_KEY = "REALIT_CLASS", "REALIT_TEACHERS"
+CLASS_KEY, TEACHERS_KEY, SKIP_KEY = "REALIT_CLASS", "REALIT_TEACHERS", "REALIT_SKIP"
+_HEB_PREFIX = re.compile(r"^(?:ב|ו|ה|ל)")
 
 _DATE = re.compile(r"^\s*(\d{1,2})\.(\d{1,2})\.(\d{4})")
 _LESSON = re.compile(r"שיעור\s+(\d{1,2})")
@@ -77,9 +81,34 @@ def parse_list(html: str) -> tuple[list[dict[str, Any]], str | None]:
     return rows, (re.sub(r"\s+", " ", upd.get_text(" ", strip=True)) if upd else None)
 
 
-def _teachers() -> list[str]:
-    raw = get_secret(TEACHERS_KEY) or ""
-    return [t.strip() for t in raw.split(",") if t.strip()]
+def _list(key: str) -> list[str]:
+    return [t.strip() for t in re.split(r"[,\n]", get_secret(key) or "") if t.strip()]
+
+
+def _teachers() -> dict[str, str]:
+    out = {}
+    for pair in _list(TEACHERS_KEY):
+        if ":" in pair:
+            subj, teacher = (x.strip() for x in pair.split(":", 1))
+            if subj and teacher:
+                out[subj] = teacher
+    return out
+
+
+def _mentions(subject: str, word: str) -> bool:
+    """'בגרות בפיזיקה' mentions 'פיזיקה'; spelling variants פיסיקה/פיזיקה count as one."""
+    norm = lambda x: x.replace("פיסיקה", "פיזיקה")  # noqa: E731
+    return any(_HEB_PREFIX.sub("", w) == norm(word) or w == norm(word) or norm(word) in w
+               for w in norm(subject).split())
+
+
+def keep_exam(subject: str, teacher: str | None, skip: list[str], teachers: dict[str, str]) -> bool:
+    if any(_mentions(subject, w) for w in skip):
+        return False
+    for subj, mine in teachers.items():
+        if _mentions(subject, subj) and teacher and mine not in teacher:
+            return False
+    return True
 
 
 class RealitConnector(Connector):
@@ -89,7 +118,9 @@ class RealitConnector(Connector):
     refresh_minutes = 120
     secrets = [
         SecretSpec(CLASS_KEY, "Your class at the Gymnasia Realit, e.g. יב-4", CONFIG["base"], required=True),
-        SecretSpec(TEACHERS_KEY, "Optional: your teachers' names, comma-separated (keeps only your exam groups)",
+        SecretSpec(SKIP_KEY, "Optional: subjects you don't take, comma-separated (e.g. מתמטיקה, משני)",
+                   CONFIG["base"], required=False),
+        SecretSpec(TEACHERS_KEY, "Optional: subject:teacher pairs, comma-separated (e.g. פיזיקה:תבל רמי)",
                    CONFIG["base"], required=False),
     ]
 
@@ -129,7 +160,7 @@ class RealitConnector(Connector):
         except Exception as e:  # noqa: BLE001
             msg = str(e) if isinstance(e, LookupError) else U.describe_http_error(e)
             return {"announcements": [], "events": [], "error": msg}
-        mine = _teachers()
+        teachers, skip = _teachers(), _list(SKIP_KEY)
         today = datetime.now().date().isoformat()
         events, seen = [], set()
         for tab, kind in CONFIG["tabs"].items():
@@ -138,9 +169,9 @@ class RealitConnector(Connector):
             for row in tabs[tab][0]:
                 if row["date_iso"] and row["date_iso"] < today:
                     continue
-                if kind == "test" and mine and row["teacher"] and not any(t in row["teacher"] for t in mine):
-                    continue
                 subject = row["subject"] or U.clip(row["text"], 40)
+                if not keep_exam(subject, row["teacher"], skip, teachers):
+                    continue
                 key = (kind, row["date_iso"], subject, row["lesson"])
                 if key in seen:  # same exam listed once per group
                     continue

@@ -16,7 +16,7 @@ from core.tools.registry import REGISTRY, Tier, ToolSpec
 
 pytestmark = pytest.mark.asyncio
 OLLAMA = "http://127.0.0.1:11434/api/chat"
-GEMINI = f"{GEMINI_BASE}/gemini-2.5-flash:streamGenerateContent"
+GEMINI = f"{GEMINI_BASE}/gemini-3.8-flash:streamGenerateContent"
 
 
 class FakeConn(Connector):

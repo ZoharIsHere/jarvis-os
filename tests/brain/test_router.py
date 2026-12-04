@@ -11,7 +11,7 @@ from core.tools.registry import Tier, ToolSpec
 
 pytestmark = pytest.mark.asyncio
 OLLAMA = "http://127.0.0.1:11434/api/chat"
-GEMINI = f"{GEMINI_BASE}/gemini-2.5-flash:streamGenerateContent"
+GEMINI = f"{GEMINI_BASE}/gemini-3.8-flash:streamGenerateContent"
 MSGS = [{"role": "system", "content": "sys"}, {"role": "user", "content": "hello"}]
 TOOL = ToolSpec("get_time", Tier.SAFE, "time", {"type": "object", "properties": {}}, False, None)
 
@@ -136,3 +136,12 @@ async def test_router_mode_local_forces_local(bus, db):
         m.post(OLLAMA).mock(return_value=httpx.Response(200, content=ollama_reply("l")))
         await make_router(bus, db, GEMINI_API_KEY="k" * 20).chat(MSGS, [], private=False)
     assert not cloud.called
+
+
+async def test_gemini_falls_back_when_model_is_gone(bus, db):
+    old = f"{GEMINI_BASE}/gemini-2.5-flash:streamGenerateContent"
+    with respx.mock(assert_all_called=False) as m:
+        m.post(GEMINI).mock(return_value=httpx.Response(404))
+        fb = m.post(old).mock(return_value=httpx.Response(200, content=gemini_sse([{"text": "from 2.5"}])))
+        r = await make_router(bus, db, GEMINI_API_KEY="k" * 20).chat(MSGS, [], private=False)
+    assert r.text == "from 2.5" and fb.called
