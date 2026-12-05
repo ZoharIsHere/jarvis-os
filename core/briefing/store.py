@@ -42,11 +42,13 @@ def latest(db: Database) -> dict[str, Any] | None:
 
 
 def issue_for(db: Database, now: datetime) -> int:
-    """Same local day as the latest brief: reuse its issue (a rebuild). New day: latest + 1."""
+    """`now` is the for_date reference time. Same morning as the latest brief (its for_date, or for old briefs
+    its generated day): reuse the issue (a rebuild). New morning: latest + 1."""
     r = latest_row(db)
     if r is None:
         return 1
-    day = _local_day(r[1])
+    day = r[2].get("for_date") if isinstance(r[2], dict) else None
+    day = day or _local_day(r[1])
     now = now.replace(tzinfo=TZ) if now.tzinfo is None else now.astimezone(TZ)
     return r[0] if day == now.date().isoformat() else r[0] + 1
 

@@ -162,14 +162,14 @@ async def test_opening_local_model_validated_and_fallback():
 
     async def good(msgs):
         seen["u"] = msgs[1]["content"]
-        return "בוקר טוב, זהר. ישנת קצת פחות מהיעד, אבל היום פנוי יחסית. התרגיל ביום ראשון הוא הדבר היחיד שדורש תשומת לב."
+        return "בוקר טוב, זהר. היום פנוי יחסית ושקט למדי. התרגיל ביום ראשון הוא הדבר היחיד שדורש תשומת לב."
     b = await compiler.build_brief(NOW, ctx=make_ctx(llm=good))
     assert b["opening"].startswith("בוקר טוב") and "<untrusted" in seen["u"]
 
     async def bad(msgs):
         return "**Here** is /english text"
     b = await compiler.build_brief(NOW, ctx=make_ctx(llm=bad))
-    assert "ישנת 6 שעות ו-52 דקות" in b["opening"]
+    assert b["opening"].startswith("בוקר טוב") and "ישנת" not in b["opening"]
 
     async def down(msgs):
         raise RuntimeError("no ollama")

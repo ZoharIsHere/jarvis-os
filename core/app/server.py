@@ -225,7 +225,7 @@ class Core:
             await plugin_mod.start_plugins(self.report)
         self.scheduler.start()
         self.brief = brief_service.attach(self.db, self.bus, router=self.router, snapshots=self.snapshots)
-        if self.load_plugins:  # production only: tests never start the 01:30 job or build briefs
+        if self.load_plugins:  # production only: tests never start the evening build job or build briefs
             self.brief.start()
 
     async def shutdown(self) -> None:

@@ -34,16 +34,29 @@ def test_issue_numbering(db):
 
 def test_last_due_and_is_due(db, bus):
     svc = service.BriefService(db, bus)
-    now = datetime(2026, 12, 4, 9, 0, tzinfo=TZ)
-    assert service.last_due(now) == datetime(2026, 12, 4, 1, 30, tzinfo=TZ)
-    assert service.last_due(now.replace(hour=1, minute=0)) == datetime(2026, 12, 3, 1, 30, tzinfo=TZ)
-    assert svc.is_due(now)                                           # nothing stored
-    store.save(db, brief(1, datetime(2026, 12, 4, 1, 30, tzinfo=TZ)))
-    assert not svc.is_due(now) and not svc.is_due(now, startup=True)
-    assert svc.is_due(now + timedelta(days=1))                       # missed the next 01:30 slot
-    store.save(db, brief(2, datetime(2026, 12, 4, 20, 0, tzinfo=TZ)))
-    assert not svc.is_due(datetime(2026, 12, 5, 0, 30, tzinfo=TZ))
-    assert svc.is_due(datetime(2026, 12, 5, 15, 0, tzinfo=TZ), startup=True)  # older than 18 h
+    now = datetime(2026, 12, 4, 21, 0, tzinfo=TZ)
+    assert service.last_due(now) == datetime(2026, 12, 4, 20, 45, tzinfo=TZ)
+    assert service.last_due(now.replace(hour=20, minute=0)) == datetime(2026, 12, 4, 19, 45, tzinfo=TZ)
+    assert service.last_due(now.replace(hour=9)) == datetime(2026, 12, 3, 20, 45, tzinfo=TZ)
+    assert service.next_due(now.replace(hour=9)) == datetime(2026, 12, 4, 19, 45, tzinfo=TZ)
+    assert svc.is_due(now) and svc.is_due(now, startup=True)                    # nothing stored
+    store.save(db, {**brief(1, datetime(2026, 12, 4, 19, 45, 5, tzinfo=TZ)), "for_date": "2026-12-05"})
+    assert svc.is_due(now)                                                       # the 20:45 slot passed since 19:45
+    assert not svc.is_due(now, startup=True)                                     # tomorrow's brief exists
+    assert not svc.is_due(now, since=now)                                        # slot passed before the loop started
+    store.save(db, {**brief(1, datetime(2026, 12, 4, 20, 45, 9, tzinfo=TZ)), "for_date": "2026-12-05"})
+    assert not svc.is_due(now)
+    assert not svc.is_due(datetime(2026, 12, 5, 9, 0, tzinfo=TZ), startup=True)  # PC on in the morning: today's exists
+    assert svc.is_due(datetime(2026, 12, 5, 16, 0, tzinfo=TZ), startup=True)     # afternoon: next morning's is missing
+    assert svc.is_due(datetime(2026, 12, 5, 19, 50, tzinfo=TZ))                  # next evening slot
+
+
+def test_slots_from_settings(db, bus):
+    svc = service.BriefService(db, bus)
+    assert svc.slots() == [(19, 45), (20, 45)]
+    db.set_setting("brief_build_time", "18:10")
+    db.set_setting("brief_rebuild_time", "bogus")
+    assert svc.slots() == [(18, 10), (20, 45)]
 
 
 def test_channel_and_encryption_fixed_key():

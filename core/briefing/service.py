@@ -2,30 +2,55 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+import re
 from datetime import datetime, timedelta
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from core.app.bus import Bus
-from core.briefing import checks, compiler, delivery, store
+from core.briefing import checks, compiler, creds, delivery, store
 from core.briefing.compiler import Context
 from core.memory.db import Database
 from core.tools.registry import Tier, tool
 
 log = logging.getLogger("jarvis.briefing")
 TZ = ZoneInfo("Asia/Jerusalem")
-DAILY_AT = (1, 30)
-STALE_HOURS = 18.0
+BUILD_DEFAULT, REBUILD_DEFAULT = "19:45", "20:45"
 START_DELAY_S = 30.0
 RETRY_S = 1800.0
 MAX_NAP_S = 900.0
+LINK_POLL_S = 10.0
+ACK_KEY = "brief:creds_acked"
 
 
-def last_due(now: datetime) -> datetime:
-    """Most recent 01:30 local at or before now."""
-    t = now.replace(hour=DAILY_AT[0], minute=DAILY_AT[1], second=0, microsecond=0)
-    return t if t <= now else t - timedelta(days=1)
+def parse_hhmm(v: Any, default: str) -> tuple[int, int]:
+    import re
+    m = re.fullmatch(r"\s*([01]?\d|2[0-3]):([0-5]\d)\s*", str(v or ""))
+    if not m:
+        m = re.fullmatch(r"([01]\d|2[0-3]):([0-5]\d)", default)
+    return int(m.group(1)), int(m.group(2))
+
+
+def slots_around(now: datetime, slots: list[tuple[int, int]]) -> list[datetime]:
+    """Build slots (sorted) for yesterday, today and tomorrow."""
+    out = []
+    for dd in (-1, 0, 1):
+        day = now + timedelta(days=dd)
+        out += [day.replace(hour=h, minute=m, second=0, microsecond=0) for h, m in slots]
+    return sorted(out)
+
+
+def last_due(now: datetime, slots: list[tuple[int, int]] | None = None) -> datetime:
+    """Most recent build slot (19:45 / 20:45 by default) at or before now."""
+    return max(t for t in slots_around(now, slots or [parse_hhmm(None, BUILD_DEFAULT), parse_hhmm(None, REBUILD_DEFAULT)])
+               if t <= now)
+
+
+def next_due(now: datetime, slots: list[tuple[int, int]] | None = None) -> datetime:
+    return min(t for t in slots_around(now, slots or [parse_hhmm(None, BUILD_DEFAULT), parse_hhmm(None, REBUILD_DEFAULT)])
+               if t > now)
 
 
 class BriefService:
@@ -35,6 +60,8 @@ class BriefService:
         self._lock = asyncio.Lock()
         self._task: asyncio.Task | None = None
         self._build_task: asyncio.Task | None = None
+        self._link_task: asyncio.Task | None = None
+        self._link_up = False
         self._orig_handle: Any = None
         store.ensure(db)
 
@@ -67,6 +94,7 @@ class BriefService:
             brief = await compiler.build_brief(now, ctx=self.context())
             store.save(self.db, brief)
         await self.bus.publish("brief.ready", {"issue": brief["issue"]})
+        await self.sync_creds("build")
         if deliver:
             try:
                 if await delivery.deliver(brief, http=self.http):
@@ -92,8 +120,17 @@ class BriefService:
             return False
 
     # ---- schedule --------------------------------------------------------
-    def is_due(self, now: datetime, *, startup: bool = False) -> bool:
+    def slots(self) -> list[tuple[int, int]]:
+        get = self.db.get_setting
+        return sorted({parse_hhmm(get("brief_build_time", BUILD_DEFAULT), BUILD_DEFAULT),
+                       parse_hhmm(get("brief_rebuild_time", REBUILD_DEFAULT), REBUILD_DEFAULT)})
+
+    def is_due(self, now: datetime, *, startup: bool = False, since: datetime | None = None) -> bool:
+        """startup: no brief exists for the morning this build would target. Otherwise: a build slot passed since the
+        last brief (and, with `since`, since the loop started, so slots missed while the PC was off are not replayed)."""
         r = store.latest_row(self.db)
+        if startup:
+            return r is None or r[2].get("for_date") != compiler.target_date(now).isoformat()
         if r is None:
             return True
         try:
@@ -101,40 +138,87 @@ class BriefService:
         except ValueError:
             return True
         gen = gen.replace(tzinfo=TZ) if gen.tzinfo is None else gen
-        if startup and (now - gen) > timedelta(hours=STALE_HOURS):
-            return True
-        return gen < last_due(now)  # the 01:30 slot passed since the last brief (also catches a sleeping PC)
+        due = last_due(now, self.slots())
+        return gen < due and (since is None or due > since)
 
     async def _loop(self) -> None:
         await asyncio.sleep(START_DELAY_S)
+        started = self.clock()
         first = True
         while True:
             now = self.clock()
-            if self.is_due(now, startup=first):
+            if self.is_due(now, startup=True) if first else self.is_due(now, since=started):
                 ok = await self._safe_build()
                 first = False
                 if not ok:
                     await asyncio.sleep(RETRY_S)
                     continue
             first = False
-            nxt = last_due(now) + timedelta(days=1)
+            nxt = next_due(now, self.slots())
             await asyncio.sleep(min(MAX_NAP_S, max(30.0, (nxt - self.clock()).total_seconds())))
+
+    # ---- creds.sync (docs/BRIEF.md 5.2) ----------------------------------
+    def acked_hash(self) -> str | None:
+        hit = self.db.cache_get(ACK_KEY)
+        return hit[1] if hit and isinstance(hit[1], str) else None
+
+    async def sync_creds(self, reason: str = "build") -> bool:
+        """Send creds.sync unless the phone already acked this exact hash. Values are never logged or audited."""
+        try:
+            payload = creds.build_payload()
+            if payload is None or payload["hash"] == self.acked_hash():
+                return False
+            from core.link.service import get_service
+            if not await get_service().send("creds.sync", payload):
+                return False
+            self.db.audit("creds.sync", "sent", tier="safe", caller="brief", provenance=reason,
+                          args=json.dumps({"sections": creds.sections(payload)}))
+            return True
+        except Exception as exc:  # noqa: BLE001
+            log.warning("creds.sync failed: %s", type(exc).__name__)
+            return False
+
+    def on_creds_ack(self, data: Any) -> bool:
+        h = data.get("hash") if isinstance(data, dict) else None
+        if not isinstance(h, str) or not re.fullmatch(r"[0-9a-f]{64}", h):
+            return False
+        self.db.cache_put(ACK_KEY, h)
+        return True
+
+    async def link_tick(self) -> None:
+        """Rising edge of the relay connection -> creds.sync (once per connect)."""
+        try:
+            from core.link.service import get_service
+            tr = get_service().transport
+            up = bool(tr and tr.connected.is_set())
+        except Exception:  # noqa: BLE001
+            up = False
+        was, self._link_up = self._link_up, up
+        if up and not was:
+            await self.sync_creds("link-connect")
+
+    async def _link_loop(self) -> None:
+        while True:
+            await self.link_tick()
+            await asyncio.sleep(LINK_POLL_S)
 
     def start(self) -> None:
         self._hook_link()
         self.bus.subscribe("ui.event", self.on_ui_event)
         if self._task is None:
             self._task = asyncio.get_running_loop().create_task(self._loop())
+        if self._link_task is None:
+            self._link_task = asyncio.get_running_loop().create_task(self._link_loop())
 
     async def stop(self) -> None:
-        for t in (self._task, self._build_task):
+        for t in (self._task, self._build_task, self._link_task):
             if t:
                 t.cancel()
                 try:
                     await t
                 except (asyncio.CancelledError, Exception):
                     pass
-        self._task = self._build_task = None
+        self._task = self._build_task = self._link_task = None
         subs = self.bus._subs.get("ui.event", [])
         if self.on_ui_event in subs:
             subs.remove(self.on_ui_event)
@@ -154,8 +238,12 @@ class BriefService:
         me = self
 
         async def handle(msg: Any) -> None:
-            if getattr(msg, "type", None) == "brief.check":
+            t = getattr(msg, "type", None)
+            if t == "brief.check":
                 await me.on_check(msg.data)
+                return
+            if t == "creds.ack":
+                me.on_creds_ack(msg.data)
                 return
             await orig(msg)
 

@@ -251,11 +251,37 @@ def filter_world(items: Any) -> tuple[list[dict[str, Any]], int]:
     return good, dropped
 
 
+class RefreshRealit(_M):
+    base: str
+    cls: str
+    skip: list[str] = Field(default_factory=list)
+    teachers: dict[str, str] = Field(default_factory=dict)
+
+
+class RefreshWeather(_M):
+    lat: float
+    lon: float
+    tz: str = "Asia/Jerusalem"
+
+
+class Refresh(_M):
+    """What the phone needs to refresh at 06:30 without the PC (docs/BRIEF.md 5.1). No secrets."""
+    realit: RefreshRealit | None = None
+    weather: RefreshWeather | None = None
+    calendar: bool = False
+    gmail: bool = False
+    garmin: bool = False
+
+
 class Brief(_M):
     v: Literal[1] = 1
     issue: int = Field(ge=1)
+    for_date: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
     generated_at: str
     school_synced_at: str | None = None
+    refreshed_at: str | None = None
+    refresh_status: dict[str, str] = Field(default_factory=dict)
+    refresh: Refresh | None = None
     name: str = "זהר"
     read_minutes: int = Field(default=1, ge=1, le=60)
     opening: str
@@ -311,4 +337,7 @@ def _drop_invalid(model: type[BaseModel], items: Any) -> Any:
 
 def validate_brief(raw: dict[str, Any]) -> dict[str, Any]:
     """Validate and normalise to the wire shape (JSON-ready dict; `from` key for replies)."""
-    return Brief.model_validate(raw).model_dump(mode="json", by_alias=True)
+    out = Brief.model_validate(raw).model_dump(mode="json", by_alias=True)
+    if out.get("refresh") is not None and out["refresh"].get("realit") is None:
+        out["refresh"].pop("realit", None)   # unresolved class: the key is omitted, not null
+    return out

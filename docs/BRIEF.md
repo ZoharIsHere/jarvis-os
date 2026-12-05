@@ -11,7 +11,7 @@ readouts (dates, times, tags, units).
 ## 1. Flow
 
 ```
- 01:30 + on core start + on demand          06:30 (phone, PC may be off)
+ 19:45 + 20:45 + on core start + on demand   06:30 (phone, PC may be off)
  ┌──────────────── PC core ────────────────┐   ┌──────────── phone ────────────┐
  │ core/briefing/compiler.py               │   │ fetch drop → decrypt          │
  │  ← connector snapshots (local only)     │   │ add screen time (UsageStats)  │
@@ -102,7 +102,7 @@ Figures only with real numbers from the sources (never invented).
 
 ### Core (BRIEF agent, `core/briefing/`)
 - `async def build_brief(now) -> dict` (schema §2, validated with pydantic models in `core/briefing/schema.py`).
-- Scheduled at 01:30 local, at core start if the latest brief is older than 18 h, and on demand.
+- Scheduled per §5.1 (evening build 19:45, rebuild 20:45, at core start when no brief exists for the coming morning), and on demand.
 - Stores the latest brief in SQLite table `brief(issue INTEGER PRIMARY KEY, generated_at TEXT, json TEXT)`.
 - REST: `GET /brief/latest` → brief JSON (404 if none); `POST /brief/rebuild` → `{ok}`.
   WS event `brief.ready {issue}`.
