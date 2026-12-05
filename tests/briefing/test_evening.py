@@ -282,3 +282,38 @@ async def test_link_hook_routes_creds_ack(db, bus, monkeypatch):
         svc._unhook_link()
     finally:
         link.handle = orig
+
+
+def _jwt(exp: float) -> str:
+    import base64, json as _j
+    b = lambda o: base64.urlsafe_b64encode(_j.dumps(o).encode()).decode().rstrip("=")  # noqa: E731
+    return f"{b({'alg': 'none'})}.{b({'exp': exp, 'client_id': 'c'})}.sig"
+
+
+def test_garmin_di_sends_access_token_only(monkeypatch, tmp_path):
+    import json as _j
+    from core.briefing import creds
+    from core.connectors import _util as U
+    d = U.data_dir("garmin")
+    now = 1_800_000_000.0
+    (d / "garmin_tokens.json").write_text(_j.dumps({"di_token": _jwt(now + 20 * 3600), "di_refresh_token": "REFRESH-SECRET-XYZ",
+                                                     "di_client_id": "c"}))
+    g = creds._garmin(now)
+    assert g == {"di_token": _jwt(now + 20 * 3600), "exp": int(now + 20 * 3600)} and "REFRESH-SECRET-XYZ" not in _j.dumps(g)
+
+
+def test_garmin_di_refreshes_when_short(monkeypatch):
+    import json as _j
+    from core.briefing import creds
+    from core.connectors import _util as U
+    d = U.data_dir("garmin")
+    now = 1_800_000_000.0
+    (d / "garmin_tokens.json").write_text(_j.dumps({"di_token": _jwt(now + 3600), "di_refresh_token": "R"}))
+
+    def fake_refresh(tokdir):
+        (tokdir / "garmin_tokens.json").write_text(_j.dumps({"di_token": _jwt(now + 29 * 3600), "di_refresh_token": "R2"}))
+    monkeypatch.setattr(creds, "_refresh_di", fake_refresh)
+    assert creds._garmin(now)["exp"] == int(now + 29 * 3600)
+    monkeypatch.setattr(creds, "_refresh_di", lambda tokdir: (_ for _ in ()).throw(RuntimeError("x")))
+    (d / "garmin_tokens.json").write_text(_j.dumps({"di_token": _jwt(now - 10)}))
+    assert creds._garmin(now) is None  # expired and refresh failed: send nothing rather than a dead token

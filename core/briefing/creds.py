@@ -20,9 +20,60 @@ def payload_hash(payload: dict[str, Any]) -> str:
     return hashlib.sha256(canonical({k: v for k, v in payload.items() if k != "hash"})).hexdigest()
 
 
-def _garmin() -> dict[str, Any] | None:
+MIN_TOKEN_HOURS = 14  # the 20:45 token must still be valid at 06:30 and a little after
+
+
+def _jwt_exp(token: str) -> float | None:
+    import base64
+    try:
+        seg = token.split(".")[1]
+        seg += "=" * (-len(seg) % 4)
+        exp = json.loads(base64.urlsafe_b64decode(seg)).get("exp")
+        return float(exp) if exp is not None else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _refresh_di(tokdir: Any) -> None:
+    """Refresh the DI access token on the PC (the PC is the only device that ever uses the refresh token)."""
+    from core.connectors import garmin as G
+    api = G.garmin._login_sync(None, None)
+    api.client._refresh_di_token()
+    G._save_tokens(api, tokdir)
+
+
+def _garmin(now: float | None = None) -> dict[str, Any] | None:
+    """Garmin section of creds.sync.
+
+    garminconnect >= 0.3 (DI tokens, garmin_tokens.json): only the access token and its expiry are sent; the
+    refresh token stays on the PC, so the phone can never rotate it away. The PC refreshes first when fewer than
+    MIN_TOKEN_HOURS remain. Older garth token files (oauth1/oauth2) are sent as they are.
+    """
+    import time
     from core.connectors import _util as U
     d = U.data_dir("garmin")
+    now = time.time() if now is None else now
+    di = d / "garmin_tokens.json"
+    if di.is_file():
+        try:
+            t = json.loads(di.read_text("utf-8"))
+        except (OSError, ValueError):
+            return None
+        tok = t.get("di_token") if isinstance(t, dict) else None
+        if not tok:
+            return None
+        exp = _jwt_exp(tok)
+        if exp is None or exp - now < MIN_TOKEN_HOURS * 3600:
+            try:
+                _refresh_di(d)
+                t = json.loads(di.read_text("utf-8"))
+                tok = t.get("di_token") or tok
+                exp = _jwt_exp(tok)
+            except Exception as exc:  # noqa: BLE001
+                log.info("garmin token refresh before sync failed: %s", type(exc).__name__)
+        if exp is not None and exp <= now:
+            return None
+        return {"di_token": tok, "exp": int(exp) if exp else None}
     out: dict[str, Any] = {}
     for key, fname in GARMIN_FILES:
         try:

@@ -233,13 +233,13 @@ def build_today(snaps: dict[str, dict[str, Any]], now: datetime, weather: dict[s
         for e in cal["today"]:
             title = clean(e.get("title"), 80) or "אירוע"
             if e.get("all_day") or not e.get("start"):
-                out.append({"start": "00:00", "end": "23:59", "title": title, "detail": "כל היום"})
+                out.append({"start": "00:00", "end": "23:59", "title": title, "detail": "כל היום", "source": "calendar"})
                 continue
             detail = None
             if weather and any(w in title.lower() for w in RUN_WORDS) and weather.get("now_c") is not None and weather.get("summary"):
                 detail = f"{weather['now_c']}°, {weather['summary']}"
             out.append({"start": str(e["start"]).zfill(5), "end": (str(e["end"]).zfill(5) if e.get("end") else None),
-                        "title": title, "detail": detail})
+                        "title": title, "detail": detail, "source": "calendar"})
     for e in [] if (same_day and isinstance(cal.get("today"), list)) else cal.get("next_7_days") or []:
         s = _parse_iso(e.get("start"))
         if s is None or s.date() != today:
@@ -247,20 +247,21 @@ def build_today(snaps: dict[str, dict[str, Any]], now: datetime, weather: dict[s
         end = _parse_iso(e.get("end"))
         title = clean(e.get("title"), 80) or "אירוע"
         if e.get("all_day"):
-            out.append({"start": "00:00", "end": "23:59", "title": title, "detail": "כל היום"})
+            out.append({"start": "00:00", "end": "23:59", "title": title, "detail": "כל היום", "source": "calendar"})
             continue
         detail = clean(e.get("location"), 60) or None
         if weather and any(w in title.lower() for w in RUN_WORDS):
             w = f"{weather['now_c']}°, {weather['summary']}" if weather.get("now_c") is not None and weather.get("summary") else None
             detail = w or detail
         out.append({"start": s.strftime("%H:%M"), "end": end.strftime("%H:%M") if end and end.date() == s.date() else None,
-                    "title": title, "detail": detail})
+                    "title": title, "detail": detail, "source": "calendar"})
     for row in (snaps.get("mashov") or {}).get("timetable_today") or []:
         s = _parse_iso(row.get("start"))
         if s is None or s.date() != today or not row.get("subject"):
             continue
         out.append({"start": s.strftime("%H:%M"), "end": (s + timedelta(minutes=45)).strftime("%H:%M"),
-                    "title": clean(row.get("subject"), 60), "detail": clean(row.get("room"), 30) or None})
+                    "title": clean(row.get("subject"), 60), "detail": clean(row.get("room"), 30) or None,
+                    "source": "mashov"})
     for row in (snaps.get("inbar") or {}).get("timetable") or []:
         day = str(row.get("day") or "")
         if not any(name in day and wd == today.weekday() for name, wd in WEEKDAY_HE.items()):
@@ -269,7 +270,7 @@ def build_today(snaps: dict[str, dict[str, Any]], now: datetime, weather: dict[s
         if not m:
             continue
         out.append({"start": m.group(1).zfill(5), "end": m.group(2).zfill(5), "title": clean(row.get("course"), 60),
-                    "detail": clean(row.get("room"), 30) or None})
+                    "detail": clean(row.get("room"), 30) or None, "source": "inbar"})
     seen, uniq = set(), []
     for it in sorted(out, key=lambda x: (x["start"], x["title"])):
         key = (it["start"], it["title"])
@@ -746,7 +747,7 @@ def connector_flags() -> dict[str, bool]:
     garmin = False
     try:
         d = U.data_dir("garmin")
-        garmin = (d / "oauth1_token.json").is_file() and (d / "oauth2_token.json").is_file()
+        garmin = (d / "garmin_tokens.json").is_file() or ((d / "oauth1_token.json").is_file() and (d / "oauth2_token.json").is_file())
     except OSError:
         pass
     return {"calendar": bool(CalendarConnector.urls()),

@@ -77,6 +77,7 @@ class TodayItem(_M):
     end: str | None = None
     title: str
     detail: str | None = None
+    source: str | None = None  # "calendar" | "mashov" | "inbar" ...: the phone replaces only its own sources
 
     _t = field_validator("start", "end")(lambda cls, v: _hhmm(v))
 
