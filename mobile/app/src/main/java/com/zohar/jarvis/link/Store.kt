@@ -69,7 +69,39 @@ object Store {
     fun clearPairing(ctx: Context) {
         p(ctx).edit().remove("k").remove("u").remove("a").apply()
         clearBrief(ctx)
+        clearCreds(ctx)
     }
+
+    // ---- creds.sync (docs/BRIEF.md 5.2): Garmin tokens, Gmail app password, calendar ICS addresses ----
+    // Own EncryptedSharedPreferences file (Keystore-backed, like the pair key). Values are never logged.
+    private const val CREDS_FILE = "jarvis_creds"
+    @Volatile private var credsPrefs: SharedPreferences? = null
+
+    private fun c(ctx: Context): SharedPreferences {
+        credsPrefs?.let { return it }
+        synchronized(this) {
+            credsPrefs?.let { return it }
+            return openEncrypted(ctx, CREDS_FILE).also { credsPrefs = it }
+        }
+    }
+
+    fun credsHash(ctx: Context): String? = c(ctx).getString("hash", null)
+
+    /** The verified creds.sync payload (with its hash), or null. */
+    fun creds(ctx: Context): JSONObject? = c(ctx).getString("payload", null)?.let { try { JSONObject(it) } catch (e: Exception) { null } }
+
+    /** Replaces the payload (a new token arrives every evening; the cached Garmin display name is kept, unpair
+     *  clears it). Synchronous, so creds.ack is only sent once the new payload is on disk. */
+    @Synchronized
+    fun saveCreds(ctx: Context, hash: String, payloadJson: String) {
+        c(ctx).edit().putString("hash", hash).putString("payload", payloadJson).commit()
+    }
+
+    fun clearCreds(ctx: Context) { c(ctx).edit().clear().commit() }
+
+    /** Garmin display name from socialProfile, cached (the phone never touches Garmin tokens, only reads with them). */
+    fun garminDisplayName(ctx: Context): String? = c(ctx).getString("garmin_display_name", null)
+    fun saveGarminDisplayName(ctx: Context, name: String) { c(ctx).edit().putString("garmin_display_name", name).apply() }
 
     // ---- morning brief (decrypted data JSON, cached so the screen opens instantly offline) ----
     fun saveBrief(ctx: Context, dataJson: String, fetchedAtMs: Long) {

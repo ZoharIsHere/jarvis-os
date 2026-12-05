@@ -9,6 +9,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.zohar.jarvis.link.Store
 import com.zohar.jarvis.util.Notifier
+import kotlinx.coroutines.CancellationException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
@@ -17,14 +18,21 @@ import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 /**
- * 06:30 local: fetch the drop (works with the PC off), then post "התדריך מוכן" once per issue. If nothing fresh is
- * there yet it retries with backoff until 11:00. Each run chains the next day's run onto itself.
+ * 06:30 local: fetch the drop (works with the PC off), refresh the time-sensitive parts on the phone (realit,
+ * weather, calendar, gmail, garmin; docs/BRIEF.md 5.3), then post "התדריך מוכן" once per issue. If nothing fresh is
+ * there yet it retries with backoff until 11:00. Each run chains the next day's run onto itself. Never throws.
  */
 class BriefWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         if (Store.pairing(ctx) != null) {
-            val out = BriefRepo.refresh(ctx)
+            val out = try {
+                BriefRepo.refresh(ctx, BriefRepo.Morning.FORCE)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                BriefRepo.Outcome.FAILED
+            }
             val b = BriefRepo.state.value.brief
             val fresh = b != null && isFresh(b.generatedAt, Instant.now())
             if (fresh) {

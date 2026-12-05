@@ -21,8 +21,10 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 /** What the brief screen renders. [screenMinutes] is added on the phone (null = no usage access, gauge hidden). */
@@ -43,6 +45,9 @@ object BriefRepo {
 
     enum class Outcome { NEW, SAME, NONE, FAILED, UNPAIRED }
 
+    /** Morning refresh (docs/BRIEF.md 5.3) after the drop: AUTO = the app-open rule, FORCE = the 06:30 worker. */
+    enum class Morning { AUTO, FORCE, SKIP }
+
     private val _state = MutableStateFlow(BriefUi())
     val state: StateFlow<BriefUi> = _state.asStateFlow()
 
@@ -60,7 +65,7 @@ object BriefRepo {
         _state.update { if (it.brief == null) it.copy(brief = b, fetchedAt = Store.briefFetchedAt(ctx)) else it }
     }
 
-    suspend fun refresh(ctx: Context): Outcome = withContext(Dispatchers.IO) {
+    suspend fun refresh(ctx: Context, morning: Morning = Morning.AUTO): Outcome = withContext(Dispatchers.IO) {
         mutex.withLock {
             loadCached(ctx)
             val p = Store.pairing(ctx) ?: return@withLock Outcome.UNPAIRED
@@ -84,16 +89,46 @@ object BriefRepo {
                     val opened = BriefCodec.open(env, p.key, box)
                     val prev = _state.value.brief
                     val now = System.currentTimeMillis()
-                    Store.saveBrief(ctx, opened.dataJson, now)
-                    _state.update { it.copy(brief = opened.brief, fetchedAt = now) }
-                    if (prev != null && prev.issue == opened.brief.issue && prev.generatedAt == opened.brief.generatedAt) Outcome.SAME else Outcome.NEW
+                    if (BriefMerge.keepCached(Store.cachedBrief(ctx), JSONObject(opened.dataJson))) {
+                        // same PC build as the cache, which the phone already refreshed: keep the refreshed copy
+                        Outcome.SAME
+                    } else {
+                        Store.saveBrief(ctx, opened.dataJson, now)
+                        _state.update { it.copy(brief = opened.brief, fetchedAt = now) }
+                        if (prev != null && prev.issue == opened.brief.issue && prev.generatedAt == opened.brief.generatedAt) Outcome.SAME else Outcome.NEW
+                    }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "brief fetch failed: ${e.javaClass.simpleName}")
                 Outcome.FAILED
             }
+            if (morning != Morning.SKIP) runMorning(ctx, morning == Morning.FORCE)
             _state.update { it.copy(loading = false, failed = out == Outcome.FAILED) }
             out
+        }
+    }
+
+    /**
+     * Refreshes the cached brief's time-sensitive parts on the phone (realit, weather, calendar, gmail, garmin).
+     * AUTO follows 5.3's app-open rule (refreshed_at older than 2 h, after 05:00, and only on the morning the issue
+     * is for); FORCE (the 06:30 worker) only needs the issue to be for today. Never throws.
+     */
+    private fun runMorning(ctx: Context, force: Boolean) {
+        try {
+            val raw = Store.cachedBrief(ctx) ?: return
+            val obj = JSONObject(raw)
+            val now = ZonedDateTime.now(RefreshUtil.TZ)
+            val go = if (force) BriefMerge.refreshable(obj, now.toLocalDate()) else BriefMerge.shouldAutoRefresh(obj, now)
+            if (!go) return
+            val creds = Creds.parse(Store.creds(ctx))
+            val out = BriefRefresh(OkHttpFetcher(http), StoredGarminState(ctx)).run(raw, creds) ?: return
+            val b = BriefParser.parse(out.json)
+            Store.saveBrief(ctx, out.json, Store.briefFetchedAt(ctx))
+            _state.update { it.copy(brief = b) }
+            // status values are short error kinds ("HTTP 503", "timed out"), never URLs or credentials
+            Log.i(TAG, "morning refresh: " + out.status.entries.joinToString(", ") { "${it.key}=${it.value}" })
+        } catch (e: Exception) {
+            Log.w(TAG, "morning refresh failed: ${e.javaClass.simpleName}")
         }
     }
 

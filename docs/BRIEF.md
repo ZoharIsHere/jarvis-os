@@ -192,3 +192,24 @@ after 05:00). Each source is independent: on failure keep the PC's values and re
   (same endpoints as the garminconnect calls in core/connectors/garmin.py) → `body.sleep_*`, `body.body_battery`.
 - Then prepend to `opening` the sentence the PC's `template_opening` uses for sleep and weather, set
   `refreshed_at`, cache, notify. If nothing could be refreshed, the brief still shows, with the PC's data.
+
+#### Phone implementation notes (mobile/app/src/main/java/com/zohar/jarvis/brief/)
+- `creds.sync`: `CredsSync.verify` recomputes the hash with a Python-exact canonical JSON (`CanonicalJson`); on a
+  match the payload goes to its own EncryptedSharedPreferences file (`jarvis_creds`), replaced only on a new hash,
+  and `creds.ack {hash}` is sent (also for a known hash). A mismatch gets no ack. Unpair clears the file.
+- `BriefRefresh` runs the sources in the order weather, garmin, realit, calendar, gmail. Sources whose `refresh`
+  flag is false are skipped; a missing `refresh.realit`/`refresh.weather` records `not configured`, a true flag
+  without phone credentials records `no credentials on the phone`. `refreshed_at` is set only when at least one
+  source succeeded. The sleep and weather sentences use only values refreshed in this run and go right after the
+  greeting sentence; the PC opening is kept in `opening_base` so a second refresh does not stack them.
+- Refresh runs only on the morning the issue is for (`for_date` == today); the app-open rule (refreshed_at older
+  than 2 h, after 05:00) is applied on every `BriefRepo.refresh`. A drop with the same `issue`+`generated_at` as an
+  already refreshed cache does not overwrite it. A source the PC listed in `hidden` is removed from it when the
+  phone refreshes it. Garmin also updates `dial.sleep`.
+- `today[]`: the merge removes exactly the entries with `source == "calendar"` and adds the phone's (also tagged
+  `calendar`), then sorts by (start, title) and drops exact duplicates (first one wins).
+- Garmin: DI access token only (`{"di_token", "exp"}`); the phone never refreshes it. `exp <= now` gives
+  `token expired`, a 401/403 `token rejected`, an old garth payload `unsupported token format`. Requests use
+  garminconnect 0.3.21's native headers with `Bearer <di_token>`: socialProfile (display name, cached), dailySleepData,
+  bodyBattery/reports/daily (value at the first sample after sleep end, else the latest). Gmail: a small read-only
+  IMAP client (EXAMINE + BODY.PEEK only) instead of Jakarta Mail.

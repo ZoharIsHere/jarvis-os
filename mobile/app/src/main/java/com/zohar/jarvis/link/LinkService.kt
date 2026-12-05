@@ -10,10 +10,12 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.speech.tts.TextToSpeech
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.zohar.jarvis.alarm.AlarmRingService
 import com.zohar.jarvis.alarm.AlarmScheduler
 import com.zohar.jarvis.brief.BriefRepo
+import com.zohar.jarvis.brief.CredsSync
 import com.zohar.jarvis.status.StatusReporter
 import com.zohar.jarvis.update.Updater
 import com.zohar.jarvis.util.Notifier
@@ -104,6 +106,7 @@ class LinkService : Service() {
                 d.optString("number"), d.optString("name"), d.optString("reason"),
             )
             "brief.ready" -> scope.launch { BriefRepo.refresh(this@LinkService) }
+            "creds.sync" -> scope.launch(Dispatchers.IO) { credsSync(d) }
             "say" -> {
                 val text = d.optString("text")
                 if (text.isNotBlank()) {
@@ -111,6 +114,21 @@ class LinkService : Service() {
                     if (getSystemService(PowerManager::class.java).isInteractive) main.post { speak(text) }
                 }
             }
+        }
+    }
+
+    /**
+     * creds.sync (docs/BRIEF.md 5.2): verify the hash rule, store the payload encrypted when the hash is new, then
+     * answer creds.ack {hash}. The PC resends until it sees the ack, so a known hash is acked again. Nothing about
+     * the values is ever logged; a rejected message gets no ack (the PC keeps retrying and audits that).
+     */
+    private fun credsSync(d: JSONObject) {
+        when (val v = CredsSync.verify(d)) {
+            is CredsSync.Verdict.Ok -> {
+                if (Store.credsHash(this) != v.hash) Store.saveCreds(this, v.hash, v.payloadJson)
+                LinkHub.send("creds.ack", JSONObject().put("hash", v.hash))
+            }
+            is CredsSync.Verdict.Rejected -> Log.w(TAG, "creds.sync rejected: ${v.reason}")
         }
     }
 
@@ -137,6 +155,8 @@ class LinkService : Service() {
     }
 
     companion object {
+        private const val TAG = "LinkService"
+
         fun start(ctx: Context) {
             if (Store.pairing(ctx) == null) return
             ContextCompat.startForegroundService(ctx, Intent(ctx, LinkService::class.java))
